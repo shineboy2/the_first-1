@@ -28,6 +28,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { requestService } from "@/lib/services/admin-api";
 import type { RequestType } from "@/lib/services/admin-api";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { useToast } from "@/hooks/use-toast";
 
 const formSchema = z.object({
     elasticsearch_query_template: z.string().min(2, "کوئری نمی‌تواند خالی باشد"),
@@ -48,6 +49,7 @@ export function ConfigureQueryDialog({
     onSuccess,
     requestType,
 }: ConfigureQueryDialogProps) {
+    const { toast } = useToast();
     const [error, setError] = useState<string | null>(null);
 
     const form = useForm<ConfigureQueryFormData>({
@@ -85,17 +87,20 @@ export function ConfigureQueryDialog({
             await requestService.configureRequestTypeQuery(requestType.id, {
                 elasticsearch_query_template: parsedQuery,
             });
+            toast({ title: "کوئری با موفقیت ذخیره شد", variant: "success" });
             onSuccess();
             onOpenChange(false);
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
         } catch (err: any) {
             console.error("Error configuring query:", err);
             if (err instanceof SyntaxError) {
-                setError("فرمت JSON نامعتبر است. لطفاً کوئری را بررسی کنید.");
+                const msg = "فرمت JSON نامعتبر است. لطفاً کوئری را بررسی کنید.";
+                setError(msg);
+                toast({ title: "خطا", description: msg, variant: "destructive" });
             } else {
-                setError(
-                    err.response?.data?.detail || "خطا در تنظیم کوئری. لطفاً مجدداً تلاش کنید."
-                );
+                const msg = err.response?.data?.detail || "خطا در تنظیم کوئری. لطفاً مجدداً تلاش کنید.";
+                setError(msg);
+                toast({ title: "خطا در ذخیره کوئری", description: msg, variant: "destructive" });
             }
         }
     };

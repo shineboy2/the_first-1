@@ -18,6 +18,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { AlertCircle, Loader2 } from "lucide-react";
 import adminApi from "@/lib/services/admin-api";
+import { useToast } from "@/hooks/use-toast";
 
 interface CreateExternalAPIDialogProps {
     open: boolean;
@@ -30,6 +31,7 @@ export function CreateExternalAPIDialog({
     onOpenChange,
     onSuccess,
 }: CreateExternalAPIDialogProps) {
+    const { toast } = useToast();
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
@@ -91,13 +93,16 @@ export function CreateExternalAPIDialog({
             };
 
             await adminApi.externalApiService.createExternalAPI(payload);
+            toast({ title: "API خارجی با موفقیت ایجاد شد", variant: "success" });
             onSuccess();
             onOpenChange(false);
             resetForm();
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
         } catch (err: any) {
             console.error("Create external API error:", err);
-            setError(err.response?.data?.detail || err.message || "خطا در ایجاد API خارجی");
+            const msg = err.response?.data?.detail || err.message || "خطا در ایجاد API خارجی";
+            setError(msg);
+            toast({ title: "خطا در ایجاد API خارجی", description: msg, variant: "destructive" });
         } finally {
             setLoading(false);
         }

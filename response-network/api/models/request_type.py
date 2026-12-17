@@ -21,11 +21,8 @@ class RequestType(BaseModel, UUIDMixin, TimestampMixin):
     available_indices: Mapped[List[str]] = mapped_column(ARRAY(String), nullable=False, default=lambda: ["default"])
     elasticsearch_query_template: Mapped[dict] = mapped_column(JSON, nullable=True, default=lambda: {})
 
-    # Output transformation mappings
-    # field_mapping: Rename ES _source keys in the output, e.g. {"name": "نام", "city": "شهر"}
-    field_mapping: Mapped[dict] = mapped_column(JSON, nullable=True, default=lambda: {})
-    # index_mapping: Alias real index names, e.g. {"hotels_index": "اطلاعات هتل‌ها"}
-    index_mapping: Mapped[dict] = mapped_column(JSON, nullable=True, default=lambda: {})
+    # Global mapping
+    use_global_mapping: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
 
     # Execution method: "elasticsearch" (default), "external_api", "file_request"
     execution_method: Mapped[str] = mapped_column(

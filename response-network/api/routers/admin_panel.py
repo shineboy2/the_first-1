@@ -20,6 +20,7 @@ from models.incoming_request import IncomingRequest
 from models.query_result import QueryResult
 from models.sync_history import SyncHistory
 from auth.dependencies import get_current_admin_user
+from sqlalchemy.orm import joinedload
 
 logger = logging.getLogger(__name__)
 
@@ -365,28 +366,46 @@ async def get_user_details(
 @router.get("/requests/recent")
 async def get_recent_requests(
     db: Annotated[AsyncSession, Depends(get_db_session)],
-    limit: int = 20,
+    skip: int = 0,
+    limit: int = 50,
     _: Annotated[None, Depends(get_current_admin_user)] = None,
 ):
     """
     Get recent requests with their status
     """
     try:
-        requests = await db.execute(
+        total_count = await db.scalar(select(func.count(IncomingRequest.id)))
+
+        requests_result = await db.execute(
             select(IncomingRequest)
             .order_by(IncomingRequest.created_at.desc())
+            .offset(skip)
             .limit(limit)
         )
-        reqs = requests.scalars().all()
-        
+        reqs = requests_result.scalars().all()
+
+        # Fetch usernames separately (no FK relationship between IncomingRequest and User)
+        user_ids = list({req.user_id for req in reqs if req.user_id})
+        users_result = await db.execute(
+            select(User.id, User.username).where(User.id.in_(user_ids))
+        )
+        user_map = {row.id: row.username for row in users_result}
+
         return {
             "timestamp": datetime.utcnow().isoformat(),
             "count": len(reqs),
+            "total": total_count,
             "requests": [
                 {
                     "id": str(req.id),
                     "user_id": str(req.user_id),
+                    "username": user_map.get(req.user_id, "Unknown"),
+                    "name": getattr(req, "name", None),
+                    "source": getattr(req, "source", "ftp"),
+                    "query_type": req.query_type,
+                    "execution_method": getattr(req, "execution_method", "elasticsearch"),
                     "status": req.status,
+                    "effective_status": getattr(req, "effective_status", req.status),
                     "created_at": req.created_at.isoformat() if req.created_at else None,
                     "completed_at": req.completed_at.isoformat() if req.completed_at else None,
                 }
@@ -396,6 +415,66 @@ async def get_recent_requests(
     except Exception as e:
         logger.error(f"Error getting recent requests: {e}")
         raise HTTPException(status_code=500, detail="Error retrieving requests")
+
+
+@router.get("/requests/{request_id}")
+async def get_request_details(
+    request_id: str,
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+    _: Annotated[None, Depends(get_current_admin_user)] = None,
+):
+    """
+    Get full details of a specific request
+    """
+    try:
+        req = await db.scalar(
+            select(IncomingRequest)
+            .options(joinedload(IncomingRequest.result))
+            .where(IncomingRequest.id == request_id)
+        )
+
+        if not req:
+            raise HTTPException(status_code=404, detail="Request not found")
+
+        # Fetch username separately (no FK relationship between IncomingRequest and User)
+        user_row = await db.execute(
+            select(User.username).where(User.id == req.user_id)
+        )
+        username = user_row.scalar_one_or_none() or "Unknown"
+
+        result_data = None
+        if req.result:
+            result_data = {
+                "id": str(req.result.id),
+                "api_response": req.result.result_data,
+                "error": getattr(req.result, 'error', getattr(req, 'last_error', None))
+            }
+
+        return {
+            "id": str(req.id),
+            "original_request_id": str(req.original_request_id) if req.original_request_id else None,
+            "user_id": str(req.user_id),
+            "username": username,
+            "name": getattr(req, "name", None),
+            "source": getattr(req, "source", "ftp"),
+            "query_type": req.query_type,
+            "execution_method": getattr(req, "execution_method", "elasticsearch"),
+            "query_params": req.query_params,
+            "meta": req.meta,
+            "status": req.status,
+            "priority": req.priority,
+            "error": req.last_error,
+            "result": result_data,
+            "created_at": req.created_at.isoformat() if req.created_at else None,
+            "completed_at": req.completed_at.isoformat() if req.completed_at else None,
+            "updated_at": req.updated_at.isoformat() if req.updated_at else None,
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error getting request details for {request_id}: {e}")
+        raise HTTPException(status_code=500, detail="Error retrieving request details")
+
 
 
 @router.get("/requests/stats")
@@ -452,18 +531,36 @@ async def get_celery_schedules(
     """
     Get all Celery Beat schedules from RedBeat.
     """
-    from redbeat import RedBeatSchedulerEntry
+    from redbeat.schedulers import RedBeatSchedulerEntry, get_redis
     from workers.celery_app import celery_app
     
-    entries = RedBeatSchedulerEntry.get_schedules(app=celery_app)
+    try:
+        redis_client = get_redis(celery_app)
+    except Exception:
+        import redis
+        redis_client = redis.from_url(celery_app.conf.broker_url)
+        
+    key_prefix = celery_app.conf.get('redbeat_key_prefix', 'redbeat')
+    
+    try:
+        elements = redis_client.zrange(f"{key_prefix}:schedule", 0, -1)
+    except Exception:
+        # Fallback for older redbeat versions that might use normal sets
+        elements = redis_client.smembers(f"{key_prefix}:schedule")
+    
     schedules = []
-    for key, entry in entries.items():
-        schedules.append({
-            "name": entry.name,
-            "task": entry.task,
-            "interval": entry.schedule.run_every.total_seconds() if hasattr(entry.schedule, "run_every") else None,
-            "enabled": True
-        })
+    for elem in elements:
+        try:
+            elem_str = elem.decode('utf-8') if isinstance(elem, bytes) else elem
+            entry = RedBeatSchedulerEntry.from_key(elem_str, app=celery_app)
+            schedules.append({
+                "name": entry.name,
+                "task": entry.task,
+                "interval": entry.schedule.run_every.total_seconds() if hasattr(entry.schedule, "run_every") else None,
+                "enabled": True
+            })
+        except Exception:
+            pass
     return schedules
 
 @router.put("/celery/schedules/{name}")
@@ -475,15 +572,36 @@ async def update_celery_schedule(
     """
     Update a Celery Beat schedule interval.
     """
-    from redbeat import RedBeatSchedulerEntry
+    from redbeat.schedulers import RedBeatSchedulerEntry, get_redis
     from workers.celery_app import celery_app
-    from fastapi import HTTPException
     
-    entries = RedBeatSchedulerEntry.get_schedules(app=celery_app)
-    if name not in entries:
-        raise HTTPException(status_code=404, detail="Schedule not found")
+    try:
+        redis_client = get_redis(celery_app)
+    except Exception:
+        import redis
+        redis_client = redis.from_url(celery_app.conf.broker_url)
         
-    entry = entries[name]
+    key_prefix = celery_app.conf.get('redbeat_key_prefix', 'redbeat')
+    
+    try:
+        elements = redis_client.zrange(f"{key_prefix}:schedule", 0, -1)
+    except Exception:
+        # Fallback for older redbeat versions that might use normal sets
+        elements = redis_client.smembers(f"{key_prefix}:schedule")
+    
+    entry = None
+    for elem in elements:
+        try:
+            elem_str = elem.decode('utf-8') if isinstance(elem, bytes) else elem
+            test_entry = RedBeatSchedulerEntry.from_key(elem_str, app=celery_app)
+            if test_entry.name == name:
+                entry = test_entry
+                break
+        except Exception:
+            pass
+            
+    if not entry:
+        raise HTTPException(status_code=404, detail="Schedule not found")
     from celery.schedules import schedule
     entry.schedule = schedule(run_every=update_data.interval)
     entry.save()

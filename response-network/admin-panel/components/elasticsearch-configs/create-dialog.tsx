@@ -16,6 +16,7 @@ import { Switch } from "@/components/ui/switch";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { AlertCircle, Loader2, CheckCircle2 } from "lucide-react";
 import adminApi from "@/lib/services/admin-api";
+import { useToast } from "@/hooks/use-toast";
 
 interface CreateElasticsearchConfigDialogProps {
     open: boolean;
@@ -28,6 +29,7 @@ export function CreateElasticsearchConfigDialog({
     onOpenChange,
     onSuccess,
 }: CreateElasticsearchConfigDialogProps) {
+    const { toast } = useToast();
     const [loading, setLoading] = useState(false);
     const [testing, setTesting] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -61,9 +63,16 @@ export function CreateElasticsearchConfigDialog({
         try {
             const result = await adminApi.elasticsearchConfigService.testNewConfig(formData);
             setTestResult(result);
+            if (result.success) {
+                toast({ title: "موفق", description: result.message, variant: "success" });
+            } else {
+                toast({ title: "خطا", description: result.message, variant: "destructive" });
+            }
         } catch (err: any) {
             console.error("Test connection error:", err);
-            setTestResult({ success: false, message: err.response?.data?.detail || err.message || "خطا در تست اتصال" });
+            const msg = err.response?.data?.detail || err.message || "خطا در تست اتصال";
+            setTestResult({ success: false, message: msg });
+            toast({ title: "خطا در تست اتصال", description: msg, variant: "destructive" });
         } finally {
             setTesting(false);
         }
@@ -76,12 +85,15 @@ export function CreateElasticsearchConfigDialog({
 
         try {
             await adminApi.elasticsearchConfigService.createConfig(formData);
+            toast({ title: "تنظیمات Elasticsearch با موفقیت ایجاد شد", variant: "success" });
             onSuccess();
             onOpenChange(false);
             resetForm();
         } catch (err: any) {
             console.error("Create Elasticsearch config error:", err);
-            setError(err.response?.data?.detail || err.message || "خطا در ایجاد تنظیمات Elasticsearch");
+            const msg = err.response?.data?.detail || err.message || "خطا در ایجاد تنظیمات Elasticsearch";
+            setError(msg);
+            toast({ title: "خطا در ایجاد تنظیمات", description: msg, variant: "destructive" });
         } finally {
             setLoading(false);
         }

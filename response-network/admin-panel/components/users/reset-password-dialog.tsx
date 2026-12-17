@@ -27,6 +27,7 @@ import { Input } from "@/components/ui/input";
 import { userService } from "@/lib/services/admin-api";
 import type { User } from "@/lib/services/admin-api";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { useToast } from "@/hooks/use-toast";
 
 const formSchema = z.object({
     new_password: z
@@ -54,6 +55,7 @@ export function ResetPasswordDialog({
     onOpenChange,
     user,
 }: ResetPasswordDialogProps) {
+    const { toast } = useToast();
     const [successMessage, setSuccessMessage] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
 
@@ -73,7 +75,10 @@ export function ResetPasswordDialog({
             setError(null);
             setSuccessMessage(null);
             await userService.resetPassword(user.id, values.new_password);
-            setSuccessMessage(`رمز عبور کاربر ${user.username} با موفقیت تغییر کرد.`);
+            
+            const msg = `رمز عبور کاربر ${user.username} با موفقیت تغییر کرد.`;
+            setSuccessMessage(msg);
+            toast({ title: "موفق", description: msg, variant: "success" });
             form.reset();
 
             // Close dialog after 2 seconds
@@ -84,9 +89,9 @@ export function ResetPasswordDialog({
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
         } catch (err: any) {
             console.error("Error resetting password:", err);
-            setError(
-                err.response?.data?.detail || "خطا در تغییر رمز عبور. لطفاً مجدداً تلاش کنید."
-            );
+            const msg = err.response?.data?.detail || "خطا در تغییر رمز عبور. لطفاً مجدداً تلاش کنید.";
+            setError(msg);
+            toast({ title: "خطا در تغییر رمز عبور", description: msg, variant: "destructive" });
         }
     };
 

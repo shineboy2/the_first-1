@@ -88,14 +88,15 @@ def import_results_from_response_network(self):
                         ).first()
 
                         if request:
-                            # Check if already completed to avoid overwrites
-                            if request.status in [RequestState.COMPLETED.value, RequestState.FAILED.value]:
-                                continue
-                                
-                            # Double check response doesn't already exist
+                            is_retry = result_data.get("is_retry", False)
                             existing_resp = db.query(Response).filter(Response.request_id == request.id).first()
-                            if existing_resp:
-                                continue
+                            
+                            # Check if already completed to avoid overwrites
+                            if not is_retry:
+                                if request.status in [RequestState.COMPLETED.value, RequestState.FAILED.value]:
+                                    continue
+                                if existing_resp:
+                                    continue
 
                             # Create Response object
                             response_data = result_data.get("result_data", {})
@@ -109,16 +110,25 @@ def import_results_from_response_network(self):
                             
                             error_message = response_data.get("error") if has_error else None
                             
-                            response_obj = Response(
-                                request_id=request.id,
-                                result_data=response_data,
-                                result_count=response_data.get("count", 0),
-                                execution_time_ms=result_data.get("took", 0),
-                                received_at=datetime.utcnow(),
-                                has_error=has_error,
-                                error_message=error_message
-                            )
-                            db.add(response_obj)
+                            if existing_resp and is_retry:
+                                # Update existing response
+                                existing_resp.result_data = response_data
+                                existing_resp.result_count = response_data.get("count", 0)
+                                existing_resp.execution_time_ms = result_data.get("took", 0)
+                                existing_resp.received_at = datetime.utcnow()
+                                existing_resp.has_error = has_error
+                                existing_resp.error_message = error_message
+                            else:
+                                response_obj = Response(
+                                    request_id=request.id,
+                                    result_data=response_data,
+                                    result_count=response_data.get("count", 0),
+                                    execution_time_ms=result_data.get("took", 0),
+                                    received_at=datetime.utcnow(),
+                                    has_error=has_error,
+                                    error_message=error_message
+                                )
+                                db.add(response_obj)
 
                             # Update request status based on has_error
                             if has_error:

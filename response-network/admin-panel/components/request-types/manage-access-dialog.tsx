@@ -32,6 +32,7 @@ import {
     SelectValue,
 } from "@/components/ui/select";
 import { requestService, profileTypeService, userService, type RequestType, type ProfileTypeAccess, type User } from "@/lib/services/admin-api";
+import { useToast } from "@/hooks/use-toast";
 
 interface ManageAccessDialogProps {
     open: boolean;
@@ -61,6 +62,7 @@ export function ManageAccessDialog({
     onSuccess,
     requestType,
 }: ManageAccessDialogProps) {
+    const { toast } = useToast();
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [profileAccess, setProfileAccess] = useState<ProfileTypeAccess[]>([]);
@@ -150,11 +152,14 @@ export function ManageAccessDialog({
             setDailyLimit("");
             setMonthlyLimit("");
             await fetchProfileAccess();
+            toast({ title: "دسترسی پروفایل با موفقیت اضافه شد", variant: "success" });
             onSuccess();
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
         } catch (err: any) {
             console.error("Error granting profile access:", err);
-            setError(err.response?.data?.detail || "خطا در اعطای دسترسی");
+            const msg = err.response?.data?.detail || "خطا در اعطای دسترسی";
+            setError(msg);
+            toast({ title: "خطا در افزودن دسترسی", description: msg, variant: "destructive" });
         }
     };
 
@@ -172,11 +177,14 @@ export function ManageAccessDialog({
             setSelectedUser("");
             setUserHourlyLimit("100");
             await fetchUserAccess();
+            toast({ title: "دسترسی کاربر با موفقیت اضافه شد", variant: "success" });
             onSuccess();
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
         } catch (err: any) {
             console.error("Error granting user access:", err);
-            setError(err.response?.data?.detail || "خطا در اعطای دسترسی کاربر");
+            const msg = err.response?.data?.detail || "خطا در اعطای دسترسی کاربر";
+            setError(msg);
+            toast({ title: "خطا در افزودن دسترسی کاربر", description: msg, variant: "destructive" });
         }
     };
 
@@ -187,11 +195,14 @@ export function ManageAccessDialog({
             setError(null);
             await requestService.revokeProfileTypeAccess(requestType.id, profileTypeId);
             await fetchProfileAccess();
+            toast({ title: "دسترسی پروفایل با موفقیت لغو شد", variant: "success" });
             onSuccess();
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
         } catch (err: any) {
             console.error("Error revoking profile access:", err);
-            setError(err.response?.data?.detail || "خطا در لغو دسترسی");
+            const msg = err.response?.data?.detail || "خطا در لغو دسترسی";
+            setError(msg);
+            toast({ title: "خطا در لغو دسترسی", description: msg, variant: "destructive" });
         }
     };
 
@@ -202,11 +213,14 @@ export function ManageAccessDialog({
             setError(null);
             await requestService.revokeRequestTypeAccess(requestType.id, userId);
             await fetchUserAccess();
+            toast({ title: "دسترسی کاربر با موفقیت لغو شد", variant: "success" });
             onSuccess();
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
         } catch (err: any) {
             console.error("Error revoking user access:", err);
-            setError(err.response?.data?.detail || "خطا در لغو دسترسی کاربر");
+            const msg = err.response?.data?.detail || "خطا در لغو دسترسی کاربر";
+            setError(msg);
+            toast({ title: "خطا در لغو دسترسی کاربر", description: msg, variant: "destructive" });
         }
     };
 

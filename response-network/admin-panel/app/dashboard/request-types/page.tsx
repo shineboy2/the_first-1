@@ -45,10 +45,12 @@ import { ConfigureParametersDialog } from "@/components/request-types/configure-
 import { ConfigureQueryDialog } from "@/components/request-types/configure-query-dialog";
 import { ManageAccessDialog } from "@/components/request-types/manage-access-dialog";
 import { ProfileTypeLimitsDialog } from "@/components/request-types/profile-type-limits-dialog";
+import { useToast } from "@/hooks/use-toast";
 
 export default function RequestTypesPage() {
     const router = useRouter();
     const { user: currentUser, isLoading: authLoading } = useAuthStore();
+    const { toast } = useToast();
     const [requestTypes, setRequestTypes] = useState<RequestType[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
@@ -88,10 +90,11 @@ export default function RequestTypesPage() {
 
         try {
             await requestService.deleteRequestType(id);
+            toast({ title: "نوع درخواست با موفقیت حذف شد", variant: "success" });
             fetchRequestTypes();
         } catch (err) {
             console.error("Error deleting request type:", err);
-            setError("خطا در حذف نوع درخواست");
+            toast({ title: "خطا در حذف نوع درخواست", variant: "destructive" });
         }
     };
 
@@ -299,13 +302,15 @@ export default function RequestTypesPage() {
                                                                     <Settings className="ml-2 h-4 w-4" />
                                                                     تنظیم پارامترها
                                                                 </DropdownMenuItem>
-                                                                <DropdownMenuItem onClick={() => {
-                                                                    setSelectedRequestType(rt);
-                                                                    setConfigureQueryDialogOpen(true);
-                                                                }}>
-                                                                    <Code className="ml-2 h-4 w-4" />
-                                                                    تنظیم کوئری
-                                                                </DropdownMenuItem>
+                                                                {((rt as any).execution_method === "elasticsearch" || (rt as any).execution_method === "object_storage" || !(rt as any).execution_method) && (
+                                                                    <DropdownMenuItem onClick={() => {
+                                                                        setSelectedRequestType(rt);
+                                                                        setConfigureQueryDialogOpen(true);
+                                                                    }}>
+                                                                        <Code className="ml-2 h-4 w-4" />
+                                                                        تنظیم کوئری
+                                                                    </DropdownMenuItem>
+                                                                )}
                                                                 <DropdownMenuItem onClick={() => {
                                                                     setSelectedRequestType(rt);
                                                                     setManageAccessDialogOpen(true);

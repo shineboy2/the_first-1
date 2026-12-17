@@ -235,12 +235,10 @@ export default function RequestDetailsPage({ params }: { params: { id: string } 
                             {request.meta && Object.keys(request.meta).length > 0 && (
                                 <div className="pt-2 border-t">
                                     <Label className="text-gray-500 mb-2 block">متا دیتا و هدرها</Label>
-                                    <div className="bg-gray-50 dark:bg-gray-800 p-2 rounded text-xs font-mono break-all" dir="ltr">
-                                        <ul className="space-y-1">
-                                            {Object.entries(request.meta).map(([key, value]) => (
-                                                <li key={key}><span className="text-gray-500">{key}:</span> {String(value)}</li>
-                                            ))}
-                                        </ul>
+                                    <div className="bg-gray-50 dark:bg-gray-800 p-2 rounded text-xs font-mono overflow-auto" dir="ltr">
+                                        <pre className="whitespace-pre-wrap break-words">
+                                            {JSON.stringify(request.meta, null, 2)}
+                                        </pre>
                                     </div>
                                 </div>
                             )}

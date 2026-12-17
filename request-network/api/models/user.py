@@ -97,9 +97,14 @@ class User(BaseModel):
         if not password or not self.hashed_password:
             return False
 
-        password_bytes = password.encode('utf-8')
+        # Truncate password to 72 bytes if necessary and remove trailing null bytes
+        # to match response-network's password hashing logic
+        password_bytes = password.encode('utf-8')[:72]
+        password_bytes = password_bytes.rstrip(b'\x00')
         hashed_password_bytes = self.hashed_password.encode('utf-8')
-        return bcrypt.checkpw(password_bytes, hashed_password_bytes)
+        res = bcrypt.checkpw(password_bytes, hashed_password_bytes)
+        print(f"VERIFY_PASSWORD CALL: len={len(password)} res={res}", flush=True)
+        return res
 
     def __repr__(self):
         return f"<UserReplica(id={self.id}, username='{self.username}')>"

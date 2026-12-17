@@ -56,26 +56,37 @@ def import_results_from_response_network(self):
                         data = json.loads(line)
                         request_id = data.get("request_id")
                         
+                        has_error = data.get("has_error", False)
+
                         # Find original request
                         request = db.query(Request).filter(Request.id == request_id).first()
                         if not request:
                             continue # Request not found (maybe deleted?)
 
-                        if request.status == "completed":
-                            continue # Already processed
+                        existing_response = db.query(Response).filter(Response.request_id == request.id).first()
+
+                        if existing_response:
+                            # If we already have a response and it doesn't have an error, and the new one doesn't either, just skip (duplicate)
+                            if not existing_response.has_error and not has_error:
+                                continue
+                            
+                            # Delete the old response so we can replace it with the new one (likely from a retry)
+                            db.delete(existing_response)
+                            db.flush()
 
                         # Create Response
                         response = Response(
                             request_id=request.id,
                             result_data=data.get("result_data"),
                             execution_time_ms=data.get("execution_time_ms"),
+                            has_error=has_error,
                             received_at=datetime.utcnow(),
                             is_cached=False 
                         )
                         db.add(response)
 
                         # Update Request
-                        request.status = "completed"
+                        request.status = "completed" if not has_error else "failed"
                         request.result_received_at = datetime.utcnow()
                         
                         total_imported += 1

@@ -12,6 +12,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Loader2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useToast } from "@/hooks/use-toast";
 
 import {
     storageConfigService,
@@ -27,6 +28,7 @@ const OPERATION_ICONS: Record<OperationType, typeof Upload> = {
     request_types_export: Upload,
     result_export: Upload,
     request_import: Download,
+    audit_import: Download,
 };
 
 interface ConfigCardProps {
@@ -216,6 +218,7 @@ export default function StorageSettingsPage() {
     const [saving, setSaving] = useState<OperationType | null>(null);
     const [testing, setTesting] = useState<OperationType | null>(null);
     const [testingConnection, setTestingConnection] = useState<OperationType | null>(null);
+    const { toast } = useToast();
 
     useEffect(() => {
         fetchConfigs();
@@ -231,14 +234,17 @@ export default function StorageSettingsPage() {
             ]);
             setConfigs(Array.isArray(data) ? data : []);
             setFtpProfiles(Array.isArray(profiles) ? profiles : []);
-        } catch (err) {
+        } catch (err: any) {
             console.error("Error fetching configs:", err);
-            setError("خطا در دریافت تنظیمات");
+            const msg = err?.response?.data?.detail || "خطا در دریافت تنظیمات";
+            setError(msg);
+            toast({ title: "خطا در دریافت تنظیمات", description: msg, variant: "destructive" });
             // Set default empty configs
             setConfigs([
                 { operation_type: 'user_export', enabled: false, format: 'json', destination_type: 'local', configured: false },
                 { operation_type: 'result_export', enabled: false, format: 'json', destination_type: 'local', configured: false },
                 { operation_type: 'request_import', enabled: false, format: 'json', destination_type: 'local', configured: false },
+                { operation_type: 'audit_import', enabled: false, format: 'json', destination_type: 'local', configured: false },
             ]);
         } finally {
             setLoading(false);
@@ -250,12 +256,16 @@ export default function StorageSettingsPage() {
             setSaving(operationType);
             setError(null);
             await storageConfigService.updateConfig(operationType, config);
-            setSuccess(`تنظیمات ${OPERATION_LABELS[operationType].title} با موفقیت ذخیره شد`);
+            const msg = `تنظیمات ${OPERATION_LABELS[operationType].title} با موفقیت ذخیره شد`;
+            setSuccess(msg);
+            toast({ title: "موفق", description: msg, variant: "success" });
             setTimeout(() => setSuccess(null), 3000);
             await fetchConfigs();
-        } catch (err) {
+        } catch (err: any) {
             console.error("Error saving config:", err);
-            setError("خطا در ذخیره تنظیمات");
+            const msg = err?.response?.data?.detail || "خطا در ذخیره تنظیمات";
+            setError(msg);
+            toast({ title: "خطا در ذخیره تنظیمات", description: msg, variant: "destructive" });
         } finally {
             setSaving(null);
         }
@@ -267,14 +277,20 @@ export default function StorageSettingsPage() {
             setError(null);
             const result = await storageConfigService.testOperation(operationType);
             if (result.success) {
-                setSuccess(`تست ${OPERATION_LABELS[operationType].title} با موفقیت انجام شد`);
+                const msg = `تست ${OPERATION_LABELS[operationType].title} با موفقیت انجام شد`;
+                setSuccess(msg);
+                toast({ title: "تست موفق", description: msg, variant: "success" });
             } else {
-                setError(result.message || "تست ناموفق بود");
+                const msg = result.message || "تست ناموفق بود";
+                setError(msg);
+                toast({ title: "تست ناموفق", description: msg, variant: "destructive" });
             }
             setTimeout(() => setSuccess(null), 3000);
-        } catch (err) {
+        } catch (err: any) {
             console.error("Error testing operation:", err);
-            setError("خطا در تست عملیات");
+            const msg = err?.response?.data?.detail || "خطا در تست عملیات";
+            setError(msg);
+            toast({ title: "خطا", description: msg, variant: "destructive" });
         } finally {
             setTesting(null);
         }
@@ -286,14 +302,20 @@ export default function StorageSettingsPage() {
             setError(null);
             const result = await storageConfigService.testConnection(operationType);
             if (result.success) {
-                setSuccess(`اتصال ${OPERATION_LABELS[operationType].title} برقرار است: ${result.message}`);
+                const msg = `اتصال ${OPERATION_LABELS[operationType].title} برقرار است: ${result.message}`;
+                setSuccess(msg);
+                toast({ title: "اتصال موفق", description: msg, variant: "success" });
             } else {
-                setError(`خطا در اتصال: ${result.message}`);
+                const msg = `خطا در اتصال: ${result.message}`;
+                setError(msg);
+                toast({ title: "خطا در اتصال", description: msg, variant: "destructive" });
             }
             setTimeout(() => setSuccess(null), 5000);
-        } catch (err) {
+        } catch (err: any) {
             console.error("Error testing connection:", err);
-            setError("خطا در تست اتصال");
+            const msg = err?.response?.data?.detail || "خطا در تست اتصال";
+            setError(msg);
+            toast({ title: "خطا", description: msg, variant: "destructive" });
         } finally {
             setTestingConnection(null);
         }
@@ -353,7 +375,7 @@ export default function StorageSettingsPage() {
                     </div>
                 ) : (
                     <Tabs defaultValue="user_export" className="w-full">
-                        <TabsList className="grid w-full grid-cols-4 mb-8">
+                        <TabsList className="grid w-full grid-cols-5 mb-8">
                             <TabsTrigger value="user_export" className="flex items-center gap-2">
                                 <Upload className="h-4 w-4" />
                                 خروجی کاربران
@@ -369,6 +391,10 @@ export default function StorageSettingsPage() {
                             <TabsTrigger value="request_import" className="flex items-center gap-2">
                                 <Download className="h-4 w-4" />
                                 ورودی درخواست‌ها
+                            </TabsTrigger>
+                            <TabsTrigger value="audit_import" className="flex items-center gap-2">
+                                <Download className="h-4 w-4" />
+                                ورودی لاگ ممیزی
                             </TabsTrigger>
                         </TabsList>
 
@@ -425,6 +451,20 @@ export default function StorageSettingsPage() {
                                 saving={saving === 'request_import'}
                                 testing={testing === 'request_import'}
                                 testingConnection={testingConnection === 'request_import'}
+                            />
+                        </TabsContent>
+
+                        <TabsContent value="audit_import">
+                            <ConfigCard
+                                operationType="audit_import"
+                                config={getConfig('audit_import')}
+                                ftpProfiles={ftpProfiles}
+                                onSave={handleSave}
+                                onTest={handleTest}
+                                onTestConnection={handleTestConnection}
+                                saving={saving === 'audit_import'}
+                                testing={testing === 'audit_import'}
+                                testingConnection={testingConnection === 'audit_import'}
                             />
                         </TabsContent>
                     </Tabs>

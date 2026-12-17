@@ -153,8 +153,8 @@ def export_request_types_to_request_network():
             port = ftp_profile.port or 21
             use_tls = ftp_profile.use_tls
             
-            # Use dedicated /request_types path for request types export
-            remote_path = "/request_types"
+            # Use dedicated ftp_path from config or fallback to /request_types
+            remote_path = config_setting.value.get("ftp_path", "/request_types")
             
             bio = io.BytesIO(encrypted_bytes)
             

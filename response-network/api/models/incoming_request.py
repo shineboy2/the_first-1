@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime
-from sqlalchemy import String, Integer, DateTime, Column, Text, Boolean
+from sqlalchemy import String, Integer, DateTime, Column, Text, Boolean, UniqueConstraint
 from sqlalchemy.dialects.postgresql import UUID, JSONB
 from sqlalchemy.orm import relationship, Mapped, mapped_column
 
@@ -11,10 +11,15 @@ from shared.database.base import BaseModel, TimestampMixin
 
 class IncomingRequest(BaseModel, TimestampMixin):
     __tablename__ = "incoming_requests"
+    __table_args__ = (
+        UniqueConstraint('original_request_id', 'source', name='uq_incoming_requests_orig_id_source'),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     # The ID from the Request Network
-    original_request_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False, index=True, unique=True)
+    original_request_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False, index=True)
+    source: Mapped[str] = mapped_column(String(20), nullable=False, default="ftp", index=True)
+    name: Mapped[str | None] = mapped_column(String(100), nullable=True)
     # No foreign key, it's an isolated network
     user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
     query_type: Mapped[str] = mapped_column(String(50), nullable=False)

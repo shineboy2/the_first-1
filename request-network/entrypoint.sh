@@ -57,7 +57,7 @@ INIT_SCRIPT
     echo "✅ Startup preparation completed"
     echo "🎯 Starting uvicorn server..."
     echo ""
-    exec uvicorn main:app --host 0.0.0.0 --port 8000
+    exec uvicorn main:app --host 0.0.0.0 --port 8000 --reload
 
 elif [[ "$SERVICE_TYPE" == "celery-worker" || "$SERVICE_TYPE" == "worker" ]]; then
     echo "👷 Starting Celery Worker..."
@@ -74,5 +74,5 @@ elif [[ "$SERVICE_TYPE" == "flower" ]]; then
 else
     echo "❌ Unknown service: $SERVICE_TYPE"
     echo "🎯 Defaulting to uvicorn server..."
-    exec uvicorn main:app --host 0.0.0.0 --port 8000
+    exec uvicorn main:app --host 0.0.0.0 --port 8000 --reload
 fi

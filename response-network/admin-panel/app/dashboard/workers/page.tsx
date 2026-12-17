@@ -7,8 +7,10 @@ import { RefreshCw, Loader2, PlayCircle, Clock, CheckCircle2, XCircle, Settings2
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { adminTasksService, celerySchedulesService, type QueueStats, type WorkerStats, type PendingTask, type CelerySchedule } from "@/lib/services/admin-api";
+import { useToast } from "@/hooks/use-toast";
 
 export default function BackgroundJobsPage() {
+    const { toast } = useToast();
     const [activeTab, setActiveTab] = useState("schedules");
     const [loading, setLoading] = useState(true);
 
@@ -49,10 +51,11 @@ export default function BackgroundJobsPage() {
     const handleUpdateSchedule = async (name: string, intervalSeconds: number) => {
         try {
             await celerySchedulesService.updateSchedule(name, intervalSeconds);
+            toast({ title: "زمان‌بندی با موفقیت بروزرسانی شد", variant: "success" });
             refreshAll();
         } catch (err) {
             console.error("Error updating schedule", err);
-            alert("خطا در بروزرسانی زمان‌بندی");
+            toast({ title: "خطا در بروزرسانی زمان‌بندی", variant: "destructive" });
         }
     };
 
@@ -167,8 +170,13 @@ export default function BackgroundJobsPage() {
                             </div>
                             <Button variant="destructive" size="sm" onClick={async () => {
                                 if (window.confirm("آیا از حذف تمام تسک‌های صف اطمینان دارید؟ این عمل غیر قابل بازگشت است.")) {
-                                    await adminTasksService.clearQueue();
-                                    refreshAll();
+                                    try {
+                                        await adminTasksService.clearQueue();
+                                        toast({ title: "صف عملیات پاکسازی شد", variant: "success" });
+                                        refreshAll();
+                                    } catch (err) {
+                                        toast({ title: "خطا در پاکسازی صف", variant: "destructive" });
+                                    }
                                 }
                             }}>
                                 پاکسازی کل صف
@@ -188,7 +196,15 @@ export default function BackgroundJobsPage() {
                                                 <span>Created: {new Date(task.created_at).toLocaleString('fa-IR')}</span>
                                             </div>
                                         </div>
-                                        <Button variant="outline" size="sm" onClick={() => adminTasksService.skipTask(task.id)}>
+                                        <Button variant="outline" size="sm" onClick={async () => {
+                                            try {
+                                                await adminTasksService.skipTask(task.id);
+                                                toast({ title: "تسک با موفقیت لغو شد", variant: "success" });
+                                                refreshAll();
+                                            } catch (err) {
+                                                toast({ title: "خطا در لغو تسک", variant: "destructive" });
+                                            }
+                                        }}>
                                             <XCircle className="h-4 w-4 ml-2" />
                                             لغو تسک
                                         </Button>

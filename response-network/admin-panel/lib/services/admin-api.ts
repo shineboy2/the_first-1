@@ -10,6 +10,7 @@ export interface User {
   email: string;
   role: "admin" | "user";
   profile_type?: string;
+  priority?: number;
   is_active: boolean;
   is_superuser?: boolean;
   full_name?: string;
@@ -93,6 +94,8 @@ export interface Request {
   original_request_id?: string;
   user_id: string;
   username?: string;
+  name?: string;
+  source?: string;
   request_type?: string; // mapped from query_type
   query_type?: string;
   status: "pending" | "processing" | "completed" | "failed";
@@ -418,9 +421,12 @@ export const profileTypeService = {
 // ============================================================================
 
 export const requestService = {
-  async getRecentRequests(limit: number = 10): Promise<Request[]> {
-    const response = await api.get(`/api/v1/requests?limit=${limit}`);
-    return response.data.requests || [];
+  async getRecentRequests(skip: number = 0, limit: number = 50): Promise<{ requests: Request[], total: number }> {
+    const response = await api.get(`/api/v1/admin/requests/recent?skip=${skip}&limit=${limit}`);
+    return {
+      requests: response.data.requests || [],
+      total: response.data.total || 0
+    };
   },
 
 
@@ -430,8 +436,16 @@ export const requestService = {
     return response.data;
   },
 
-  async getRequestById(id: string): Promise<Request> {
-    const response = await api.get(`/api/v1/requests/${id}`);
+  async reExportResults(requestIds?: string[], reExportAll: boolean = false): Promise<any> {
+    const response = await api.post("/api/v1/admin/results/re-export", {
+      request_ids: requestIds,
+      re_export_all: reExportAll
+    });
+    return response.data;
+  },
+
+  async getRequestById(id: string): Promise<any> {
+    const response = await api.get(`/api/v1/admin/requests/${id}`);
     return response.data;
   },
 
@@ -746,7 +760,7 @@ export const celerySchedulesService = {
 // Storage Config Service (Multiple Operation Types)
 // ============================================================================
 
-export type OperationType = 'user_export' | 'request_types_export' | 'result_export' | 'request_import';
+export type OperationType = 'user_export' | 'request_types_export' | 'result_export' | 'request_import' | 'audit_import';
 
 export interface StorageConfig {
   operation_type: OperationType;
@@ -776,6 +790,10 @@ export const OPERATION_LABELS: Record<OperationType, { title: string; descriptio
   request_import: {
     title: "ورودی درخواست‌ها",
     description: "دریافت درخواست‌ها از Request Network"
+  },
+  audit_import: {
+    title: "ورودی لاگ ممیزی",
+    description: "دریافت لاگ‌های ممیزی از شبکه درخواست"
   }
 };
 
@@ -1124,14 +1142,16 @@ export interface AuditLog {
   request_data: any | null;
   response_status: number | null;
   meta?: any | null;
+  network: string;
   created_at: string;
 }
 
 export const auditLogService = {
-  async getLogs(params: { user_id?: string; action?: string; limit?: number; skip?: number } = {}) {
+  async getLogs(params: { user_id?: string; action?: string; network?: string; limit?: number; skip?: number } = {}) {
     const searchParams = new URLSearchParams();
     if (params.user_id) searchParams.append("user_id", params.user_id);
     if (params.action) searchParams.append("action", params.action);
+    if (params.network) searchParams.append("network", params.network);
     if (params.limit) searchParams.append("limit", params.limit.toString());
     if (params.skip) searchParams.append("skip", params.skip.toString());
     
@@ -1176,6 +1196,63 @@ export const objectStorageConfigService = {
   }
 };
 
+// ============================================================================
+// Global Mappings Service
+// ============================================================================
+
+export interface GlobalFieldMapping {
+  id: string;
+  index_id: string;
+  raw_field: string;
+  display_name: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface GlobalIndexMapping {
+  id: string;
+  raw_index: string;
+  display_name: string;
+  created_at: string;
+  updated_at: string;
+  fields: GlobalFieldMapping[];
+}
+
+export const globalMappingsService = {
+  async getIndexMappings(): Promise<GlobalIndexMapping[]> {
+    const response = await api.get("/api/v1/admin/global-mappings/indices");
+    return response.data;
+  },
+
+  async createIndexMapping(data: { raw_index: string; display_name: string }): Promise<GlobalIndexMapping> {
+    const response = await api.post("/api/v1/admin/global-mappings/indices", data);
+    return response.data;
+  },
+
+  async updateIndexMapping(id: string, data: { raw_index?: string; display_name?: string }): Promise<GlobalIndexMapping> {
+    const response = await api.put(`/api/v1/admin/global-mappings/indices/${id}`, data);
+    return response.data;
+  },
+
+  async deleteIndexMapping(id: string): Promise<void> {
+    await api.delete(`/api/v1/admin/global-mappings/indices/${id}`);
+  },
+
+  async addFieldMapping(indexId: string, data: { raw_field: string; display_name: string }): Promise<GlobalFieldMapping> {
+    const response = await api.post(`/api/v1/admin/global-mappings/indices/${indexId}/fields`, data);
+    return response.data;
+  },
+
+  async updateFieldMapping(id: string, data: { raw_field?: string; display_name?: string }): Promise<GlobalFieldMapping> {
+    const response = await api.put(`/api/v1/admin/global-mappings/fields/${id}`, data);
+    return response.data;
+  },
+
+  async deleteFieldMapping(id: string): Promise<void> {
+    await api.delete(`/api/v1/admin/global-mappings/fields/${id}`);
+  }
+};
+
 const adminApi = {
   healthService,
   statsService,
@@ -1196,6 +1273,7 @@ const adminApi = {
   fileRequestConfigService,
   auditLogService,
   objectStorageConfigService,
+  globalMappingsService,
 };
 
 export default adminApi;

@@ -15,6 +15,82 @@ logger = logging.getLogger(__name__)
 
 class ImportStorageService:
     @staticmethod
+    def read_latest_file(db: Session, resource_type: str) -> dict:
+        """
+        Read the 'latest.json' file for the given resource type directly without claiming it.
+        """
+        config = ImportStorageService.get_import_config(db, resource_type)
+        if not config:
+            return None
+
+        import_type = config.get("storage_type", config.get("type", "local"))
+        filename = "latest.json"
+        
+        raw_data = None
+        
+        if import_type == "local":
+            base_path = Path(config.get("local_path", config.get("path", "/app/imports")))
+            file_path = base_path / resource_type / filename
+            if not file_path.exists():
+                return None
+            with open(file_path, "rb") as f:
+                raw_data = f.read()
+                
+        elif import_type == "ftp":
+            host = None; user = None; passwd = None; port = 21; use_tls = False
+            remote_path = config.get("ftp_path", config.get("path", f"/{resource_type}"))
+            
+            ftp_profile_id = config.get("ftp_profile_id")
+            if ftp_profile_id:
+                from models.ftp_profile import FTPProfile
+                ftp_profile = db.execute(select(FTPProfile).where(FTPProfile.id == ftp_profile_id, FTPProfile.is_active == True)).scalar_one_or_none()
+                if ftp_profile:
+                    host = ftp_profile.host; user = ftp_profile.username; passwd = ftp_profile.password
+                    port = ftp_profile.port or 21; use_tls = ftp_profile.use_tls
+            
+            if not host:
+                host = config.get("ftp_host", config.get("host"))
+                user = config.get("ftp_user", config.get("user"))
+                passwd = config.get("ftp_password", config.get("password"))
+                port = int(config.get("ftp_port", config.get("port", 21)))
+                use_tls = config.get("ftp_use_tls", config.get("use_tls", False))
+                
+            if not host:
+                return None
+                
+            try:
+                ftp = ftplib.FTP_TLS() if use_tls else ftplib.FTP()
+                logger.info(f"Attempting FTP connection to {host}:{port} for {resource_type} (TLS: {use_tls})")
+                ftp.connect(host, port)
+                ftp.login(user=user, passwd=passwd)
+                if use_tls:
+                    try: ftp.prot_p()
+                    except: pass
+                try: ftp.cwd(remote_path)
+                except: pass
+                
+                bio = io.BytesIO()
+                ftp.retrbinary(f"RETR {filename}", bio.write)
+                bio.seek(0)
+                raw_data = bio.getvalue()
+                
+                try: ftp.quit()
+                except: ftp.close()
+            except Exception as e:
+                logger.error(f"FTP read_latest_file failed: {e}")
+                return None
+                
+        if not raw_data:
+            return None
+            
+        try:
+            decrypted_data = decrypt_data(raw_data)
+            return json.loads(decrypted_data.decode("utf-8"))
+        except Exception as e:
+            logger.error(f"Parse failed in read_latest_file for {filename}: {e}")
+            return None
+
+    @staticmethod
     def get_import_config(db: Session, resource_type: str = None) -> dict:
         """Fetch import configuration from database settings.
         Maps resource_type to specific config keys:
@@ -42,7 +118,7 @@ class ImportStorageService:
             setting = result.scalar_one_or_none()
             
         if not setting or not setting.value:
-            return None, None
+            return None
         return setting.value
 
     @staticmethod
@@ -54,7 +130,7 @@ class ImportStorageService:
         config = ImportStorageService.get_import_config(db, resource_type)
         if not config:
             logger.info(f"Skipping import for {resource_type}: Import configuration missing.")
-            return None, None, None, None
+            return None, None, None
 
         import_type = config.get("storage_type", config.get("type", "local"))
         worker_id = os.environ.get("HOSTNAME", "unknown_worker")
@@ -68,7 +144,7 @@ class ImportStorageService:
             base_path = Path(config.get("local_path", config.get("path", "/app/imports")))
             res_dir = base_path / resource_type
             if not res_dir.exists():
-                return None, None, None, None
+                return None, None, None
             files = [f.name for f in res_dir.iterdir() if f.is_file()]
             
         elif import_type == "ftp":
@@ -87,12 +163,15 @@ class ImportStorageService:
                 host = config.get("ftp_host", config.get("host"))
                 user = config.get("ftp_user", config.get("user"))
                 passwd = config.get("ftp_password", config.get("password"))
+                port = int(config.get("ftp_port", config.get("port", 21)))
+                use_tls = config.get("ftp_use_tls", config.get("use_tls", False))
             
             if not host:
-                return None, None, None, None
+                return None, None, None
             
             try:
                 ftp = ftplib.FTP_TLS() if use_tls else ftplib.FTP()
+                logger.info(f"Attempting FTP connection to {host}:{port} for {resource_type} (TLS: {use_tls})")
                 ftp.connect(host, port)
                 ftp.login(user=user, passwd=passwd)
                 if use_tls:
@@ -102,8 +181,8 @@ class ImportStorageService:
                 except: pass
                 files = ftp.nlst()
             except Exception as e:
-                logger.error(f"FTP connection failed: {e}")
-                return None, None, None, None
+                logger.error(f"FTP connection failed for {host}:{port} : {e}")
+                return None, None, None
                 
         # 2. Find oldest unprocessed
         candidates = [f for f in files if f.startswith(f"{resource_type}_") and f.endswith(extension) and not f.endswith(".tmp") and not f.endswith(".processed")]
@@ -114,7 +193,7 @@ class ImportStorageService:
                 if import_type == "ftp":
                     try: ftp.quit()
                     except: ftp.close()
-                return None, None, None, None
+                return None, None, None
                 
         candidates.sort()
         
@@ -150,7 +229,7 @@ class ImportStorageService:
             if import_type == "ftp":
                 try: ftp.quit()
                 except: ftp.close()
-            return None, None, None, None
+            return None, None, None
 
         logger.info(f"Downloading claimed file {target_file}")
         
@@ -170,7 +249,7 @@ class ImportStorageService:
                         metadata = json.load(f)
             except Exception as e:
                 logger.error(f"Local read failed: {e}")
-                return None, None, None, None
+                return None, None, None
         else:
             try:
                 bio = io.BytesIO()
@@ -188,7 +267,7 @@ class ImportStorageService:
                 except: ftp.close()
             except Exception as e:
                 logger.error(f"FTP DL failed: {e}")
-                return None, None, None, None
+                return None, None, None
                 
         # 5. Checksum Strict Validation
         if metadata and "checksum" in metadata:
@@ -202,11 +281,11 @@ class ImportStorageService:
                     db.commit()
                 # Quarantine the file physically
                 ImportStorageService.quarantine_file(db, resource_type, target_file, meta_filename if metadata else None)
-                return None, None, None, None
+                return None, None, None
                 
         # 6. Parse and return
         try:
-            if 'request-network' in filepath:
+            if 'request-network' in str(target_file):
                 from core.encryption import decrypt_data
                 decrypted_data = decrypt_data(raw_data)
                 if extension == ".jsonl":
@@ -223,7 +302,7 @@ class ImportStorageService:
             return data, target_file, metadata, meta_filename if metadata else None
         except Exception as e:
             logger.error(f"Parse failed {target_file}: {e}")
-            return None, None, None, None
+            return None, None, None
 
     @staticmethod
     def archive_file(db: Session, resource_type: str, filename: str, meta_filename: str = None):
@@ -273,6 +352,8 @@ class ImportStorageService:
                 host = config.get("ftp_host", config.get("host"))
                 user = config.get("ftp_user", config.get("user"))
                 passwd = config.get("ftp_password", config.get("password"))
+                port = int(config.get("ftp_port", config.get("port", 21)))
+                use_tls = config.get("ftp_use_tls", config.get("use_tls", False))
                 
             if not host:
                 return

@@ -347,18 +347,37 @@ async def get_celery_schedules(
     """
     Get all Celery Beat schedules from RedBeat.
     """
-    from redbeat import RedBeatSchedulerEntry
+    from redbeat.schedulers import RedBeatSchedulerEntry, get_redis
     from workers.celery_app import celery_app
     
-    entries = RedBeatSchedulerEntry.get_schedules(app=celery_app)
+    try:
+        redis_client = get_redis(celery_app)
+    except Exception:
+        import redis
+        redis_client = redis.from_url(celery_app.conf.broker_url)
+        
+    key_prefix = celery_app.conf.get('redbeat_key_prefix', 'redbeat')
+    
+    try:
+        elements = redis_client.zrange(f"{key_prefix}:schedule", 0, -1)
+    except Exception:
+        # Fallback for older redbeat versions that might use normal sets
+        elements = redis_client.smembers(f"{key_prefix}:schedule")
+    
     schedules = []
-    for key, entry in entries.items():
-        schedules.append({
-            "name": entry.name,
-            "task": entry.task,
-            "interval": entry.schedule.run_every.total_seconds() if hasattr(entry.schedule, "run_every") else None,
-            "enabled": True  # Redbeat removes disabled ones by default if we don't save them
-        })
+    for elem in elements:
+        try:
+            # Redis smembers returns bytes, decode it
+            elem_str = elem.decode('utf-8') if isinstance(elem, bytes) else elem
+            entry = RedBeatSchedulerEntry.from_key(elem_str, app=celery_app)
+            schedules.append({
+                "name": entry.name,
+                "task": entry.task,
+                "interval": entry.schedule.run_every.total_seconds() if hasattr(entry.schedule, "run_every") else None,
+                "enabled": True
+            })
+        except Exception:
+            pass
     return schedules
 
 @router.put("/celery/schedules/{name}")
@@ -370,15 +389,37 @@ async def update_celery_schedule(
     """
     Update a Celery Beat schedule interval.
     """
-    from redbeat import RedBeatSchedulerEntry
+    from redbeat.schedulers import RedBeatSchedulerEntry, get_redis
     from workers.celery_app import celery_app
     from fastapi import HTTPException
     
-    entries = RedBeatSchedulerEntry.get_schedules(app=celery_app)
-    if name not in entries:
-        raise HTTPException(status_code=404, detail="Schedule not found")
+    try:
+        redis_client = get_redis(celery_app)
+    except Exception:
+        import redis
+        redis_client = redis.from_url(celery_app.conf.broker_url)
         
-    entry = entries[name]
+    key_prefix = celery_app.conf.get('redbeat_key_prefix', 'redbeat')
+    
+    try:
+        elements = redis_client.zrange(f"{key_prefix}:schedule", 0, -1)
+    except Exception:
+        # Fallback for older redbeat versions that might use normal sets
+        elements = redis_client.smembers(f"{key_prefix}:schedule")
+    
+    entry = None
+    for elem in elements:
+        try:
+            elem_str = elem.decode('utf-8') if isinstance(elem, bytes) else elem
+            test_entry = RedBeatSchedulerEntry.from_key(elem_str, app=celery_app)
+            if test_entry.name == name:
+                entry = test_entry
+                break
+        except Exception:
+            pass
+            
+    if not entry:
+        raise HTTPException(status_code=404, detail="Schedule not found")
     from celery.schedules import schedule
     entry.schedule = schedule(run_every=update_data.interval)
     entry.save()

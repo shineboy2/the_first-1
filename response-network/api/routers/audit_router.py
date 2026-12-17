@@ -16,6 +16,7 @@ async def list_audit_logs(
     limit: int = Query(50, ge=1, le=100),
     user_id: str = None,
     action: str = None,
+    network: str = None,
     db: AsyncSession = Depends(get_db_session),
     current_user: User = Depends(get_current_admin_user)
 ):
@@ -29,6 +30,8 @@ async def list_audit_logs(
         query = query.filter(AuditLog.user_id == user_id)
     if action:
         query = query.filter(AuditLog.action == action)
+    if network:
+        query = query.filter(AuditLog.network == network)
         
     query = query.offset(skip).limit(limit)
     result = await db.execute(query)
@@ -49,6 +52,8 @@ async def list_audit_logs(
         count_query = count_query.filter(AuditLog.user_id == user_id)
     if action:
         count_query = count_query.filter(AuditLog.action == action)
+    if network:
+        count_query = count_query.filter(AuditLog.network == network)
         
     count_result = await db.execute(count_query)
     total = len(count_result.scalars().all()) # Simple count for now

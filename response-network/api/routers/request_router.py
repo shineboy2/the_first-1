@@ -137,6 +137,13 @@ async def retry_request(
     request_obj.attempt_count = 0 
     request_obj.updated_at = datetime.utcnow()
     
+    from models.query_result import QueryResult
+    existing_result = await db.execute(select(QueryResult).where(QueryResult.request_id == request_obj.id))
+    result_obj = existing_result.scalar_one_or_none()
+    if result_obj:
+        result_obj.exported_at = None
+        db.add(result_obj)
+    
     db.add(request_obj)
     await db.commit()
     await db.refresh(request_obj)

@@ -6,7 +6,7 @@ import structlog
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, status, Request, Form
-from fastapi.security import OAuth2PasswordBearer
+from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
@@ -175,9 +175,7 @@ async def login_for_access_token(
 async def machine_login(
     request: Request,
     db: AsyncSession = Depends(get_db_session),
-    body: Optional[MachineLoginRequest] = None,
-    username_form: Optional[str] = Form(None, alias="username"),
-    password_form: Optional[str] = Form(None, alias="password"),
+    form_data: OAuth2PasswordRequestForm = Depends(),
 ):
     """
     Authenticates a machine client and returns a JWT access token.
@@ -189,19 +187,8 @@ async def machine_login(
     else:
         client_ip = request.client.host if request.client else "unknown"
 
-    content_type = request.headers.get("content-type", "")
-    
-    if "application/x-www-form-urlencoded" in content_type:
-        username = username_form
-        password = password_form
-    else:
-        if not body:
-            raise HTTPException(status_code=400, detail="JSON body required")
-        username = body.username
-        password = body.password
-        
-    if not username or not password:
-        raise HTTPException(status_code=400, detail="username and password are required")
+    username = form_data.username
+    password = form_data.password
 
     query = select(User).where(
         (User.username == username) | (User.email == username)

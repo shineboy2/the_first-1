@@ -172,14 +172,36 @@ class FileRequestEngine:
             return node
 
     @staticmethod
+    def _resolve_key(context: dict, key: str) -> Any:
+        """Helper to resolve a key from a dictionary, including recursive search."""
+        if key in context:
+            return context[key]
+        
+        # Try finding the key recursively if it's nested
+        def recursive_search(d, k):
+            if k in d:
+                return d[k]
+            for v in d.values():
+                if isinstance(v, dict):
+                    res = recursive_search(v, k)
+                    if res is not None:
+                        return res
+            return None
+            
+        return recursive_search(context, key)
+
+    @staticmethod
     def _render_string(template_str: str, context: dict) -> str:
         """Replace {{key}} placeholders with values from context."""
-        result = template_str
-        for key, value in context.items():
-            placeholder = "{{" + str(key) + "}}"
-            if placeholder in result:
-                result = result.replace(placeholder, str(value) if value is not None else "")
-        return result
+        import re
+        
+        def repl(match):
+            key = match.group(1).strip()
+            val = FileRequestEngine._resolve_key(context, key)
+            return str(val) if val is not None else match.group(0)
+
+        # Regex matches {{ key }} while preserving any extra surrounding braces
+        return re.sub(r'\{\{([^{}]+)\}\}', repl, template_str)
 
     # ═══════════════════════════════════════════════════════
     # Content Hash

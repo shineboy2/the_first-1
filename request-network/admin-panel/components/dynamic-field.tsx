@@ -3,6 +3,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
+import { Button } from "@/components/ui/button";
 import {
     Select,
     SelectContent,
@@ -10,11 +11,10 @@ import {
     SelectTrigger,
     SelectValue,
 } from "@/components/ui/select";
-import { RequestTypeParam } from "@/lib/services/admin-api";
 import { Image as ImageIcon, Video, FileText, UploadCloud, X } from "lucide-react";
 
 interface DynamicFieldProps {
-    param: RequestTypeParam;
+    param: any;
     value: any;
     onChange: (value: any) => void;
     disabled?: boolean;

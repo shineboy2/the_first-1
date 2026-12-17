@@ -32,6 +32,7 @@ from services.audit_service import create_audit_log
 router = APIRouter(prefix="/request-types", tags=["request-types"])
 
 
+@router.post("/", response_model=RequestTypeRead, status_code=status.HTTP_201_CREATED)
 async def create_request_type(
     request: Request,
     req_type: RequestTypeCreateInitial,
@@ -178,8 +179,8 @@ async def configure_request_type_params(
     req_type.is_public = config.is_public
     req_type.max_items_per_request = config.max_items_per_request
     req_type.available_indices = config.available_indices
-    req_type.field_mapping = config.field_mapping or {}
-    req_type.index_mapping = config.index_mapping or {}
+    if config.use_global_mapping is not None:
+        req_type.use_global_mapping = config.use_global_mapping
     if config.execution_method is not None:
         req_type.execution_method = config.execution_method
         req_type.external_api_id = config.external_api_id

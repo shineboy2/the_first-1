@@ -5,6 +5,7 @@ from datetime import datetime
 
 from models.incoming_request import IncomingRequest
 from models.user import User
+from models.request_type import RequestType
 from models.pydantic_schemas import RequestStats
 
 async def get_requests(
@@ -14,7 +15,7 @@ async def get_requests(
     skip: int = 0,
     limit: int = 20
 ) -> List[IncomingRequest]:
-    query = select(IncomingRequest, User.username).outerjoin(User, IncomingRequest.user_id == User.id)
+    query = select(IncomingRequest, User.username, RequestType.execution_method).outerjoin(User, IncomingRequest.user_id == User.id).outerjoin(RequestType, IncomingRequest.query_type == RequestType.name)
     if status:
         query = query.where(IncomingRequest.status == status)
     if user_id:
@@ -28,6 +29,7 @@ async def get_requests(
     for row in rows:
         r = row[0] # IncomingRequest object
         username = row[1] # username string
+        execution_method = row[2] # execution method from RequestType
         
         # Compute outcome based on status, has_error, and result
         try:
@@ -45,7 +47,7 @@ async def get_requests(
             outcome = 'unknown'
         
         # Determine if this is an external API request
-        is_external_api = r.query_type == "external_api"
+        is_external_api = execution_method == "external_api" or r.query_type == "external_api"
         api_name = None
         if is_external_api and r.query_params:
             api_name = r.query_params.get("api_type")
@@ -57,6 +59,7 @@ async def get_requests(
             "username": username, # Add username
             "status": r.status,
             "query_type": r.query_type,
+            "execution_method": execution_method,
             "query_params": r.query_params,
             "content": r.query_params, # Alias for frontend
             "error": getattr(r, 'last_error', getattr(r, 'error_message', None)),   # Alias for frontend
@@ -90,7 +93,7 @@ async def get_request(
     db: AsyncSession, 
     request_id: str
 ) -> Optional[dict]:
-    query = select(IncomingRequest, User.username).outerjoin(User, IncomingRequest.user_id == User.id).where(IncomingRequest.id == request_id)
+    query = select(IncomingRequest, User.username, RequestType.execution_method).outerjoin(User, IncomingRequest.user_id == User.id).outerjoin(RequestType, IncomingRequest.query_type == RequestType.name).where(IncomingRequest.id == request_id)
     result = await db.execute(query)
     row = result.first()
     if not row:
@@ -98,6 +101,7 @@ async def get_request(
         
     r = row[0]
     username = row[1]
+    execution_method = row[2]
     
     # Compute outcome based on status, has_error, and result
     try:
@@ -115,7 +119,7 @@ async def get_request(
         outcome = 'unknown'
     
     # Determine if this is an external API request
-    is_external_api = r.query_type == "external_api"
+    is_external_api = execution_method == "external_api" or r.query_type == "external_api"
     api_name = None
     if is_external_api and r.query_params:
         api_name = r.query_params.get("api_type")
@@ -127,6 +131,7 @@ async def get_request(
         "username": username,
         "status": r.status,
         "query_type": r.query_type,
+        "execution_method": execution_method,
         "query_params": r.query_params,
         "content": r.query_params,
         "error": getattr(r, 'last_error', getattr(r, 'error_message', None)),

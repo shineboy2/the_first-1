@@ -21,6 +21,8 @@ class ImportStorageService:
         key = "import_config"
         if resource_type == "requests":
             key = "request_import_config"
+        elif resource_type == "audit_logs":
+            key = "audit_import_config"
         
         result = db.execute(select(Settings).where(Settings.key == key))
         setting = result.scalar_one_or_none()
@@ -31,7 +33,7 @@ class ImportStorageService:
              setting = result.scalar_one_or_none()
 
         if not setting or not setting.value:
-            return None, None
+            return None
         return setting.value
 
     @staticmethod
@@ -195,23 +197,24 @@ class ImportStorageService:
                 
         # 6. Parse and return
         try:
-            if 'request-network' in filepath:
-                from core.encryption import decrypt_data
-                decrypted_data = decrypt_data(raw_data)
-                if extension == ".jsonl":
-                    lines = decrypted_data.decode("utf-8").splitlines()
-                    data = [json.loads(line) for line in lines if line.strip()]
-                else:
-                    data = json.loads(decrypted_data.decode("utf-8"))
+            if extension == ".jsonl":
+                lines = raw_data.decode("utf-8").splitlines()
+                data = [json.loads(line) for line in lines if line.strip()]
             else:
-                if extension == ".jsonl":
-                    lines = raw_data.decode("utf-8").splitlines()
-                    data = [json.loads(line) for line in lines if line.strip()]
-                else:
-                    data = json.loads(raw_data.decode("utf-8"))
+                data = json.loads(raw_data.decode("utf-8"))
             return data, target_file, metadata, meta_filename if metadata else None
         except Exception as e:
             logger.error(f"Parse failed {target_file}: {e}")
+            # Mark as FAILED in DB so it won't be retried indefinitely
+            try:
+                fail_state = db.query(FileImportState).filter(FileImportState.filename == target_file).first()
+                if fail_state:
+                    fail_state.status = "FAILED"
+                    db.commit()
+            except Exception as db_err:
+                logger.error(f"Could not mark file {target_file} as FAILED: {db_err}")
+            # Quarantine on FTP so file is moved out of the way
+            ImportStorageService.quarantine_file(db, resource_type, target_file, meta_filename)
             return None, None, None, None
 
     @staticmethod

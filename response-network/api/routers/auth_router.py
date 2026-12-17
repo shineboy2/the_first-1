@@ -148,10 +148,7 @@ async def login(
 async def machine_login(
     request: Request,
     db: AsyncSession = Depends(get_db_session),
-    username: str = Body(None),
-    password: str = Body(None),
-    username_form: str = Form(None, alias="username"),
-    password_form: str = Form(None, alias="password"),
+    form_data: OAuth2PasswordRequestForm = Depends(),
 ):
     client_ip = request.headers.get("x-forwarded-for")
     if client_ip:
@@ -159,17 +156,8 @@ async def machine_login(
     else:
         client_ip = request.client.host if request.client else "unknown"
 
-    content_type = request.headers.get("content-type", "")
-    
-    if "application/x-www-form-urlencoded" in content_type:
-        user_param = username_form
-        pass_param = password_form
-    else:
-        user_param = username
-        pass_param = password
-        
-    if not user_param or not pass_param:
-        raise HTTPException(status_code=400, detail="username and password are required")
+    user_param = form_data.username
+    pass_param = form_data.password
 
     query = select(User).where(
         (User.username == user_param) | (User.email == user_param)

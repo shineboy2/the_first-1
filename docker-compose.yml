@@ -86,8 +86,11 @@ services:
 
 volumes:
   postgres_data:
+    name: postgres_data
   redis_data:
+    name: redis_data
   elasticsearch_data:
+    name: elasticsearch_data
 
 networks:
   response_network:

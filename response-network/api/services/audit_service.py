@@ -1,5 +1,6 @@
 import uuid
 from typing import Optional, Dict, Any
+from fastapi.encoders import jsonable_encoder
 from fastapi import Request
 from sqlalchemy.ext.asyncio import AsyncSession
 from models.audit_log import AuditLog
@@ -33,9 +34,9 @@ async def create_audit_log(
         resource_id=str(resource_id) if resource_id else None,
         ip_address=ip_address,
         user_agent=user_agent,
-        request_data=request_data,
+        request_data=jsonable_encoder(request_data) if request_data is not None else None,
         response_status=response_status,
-        meta=meta
+        meta=jsonable_encoder(meta) if meta is not None else None
     )
     
     db.add(audit_log)

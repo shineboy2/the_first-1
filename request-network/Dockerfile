@@ -27,8 +27,6 @@ RUN addgroup --system appgroup && adduser --system --ingroup appgroup appuser
 RUN mkdir -p /app/exports /app/imports /app/shared_data
 RUN chown -R appuser:appgroup /app
 
-USER appuser
-
 EXPOSE 8000
 
 # Use entrypoint script for initialization before starting the app

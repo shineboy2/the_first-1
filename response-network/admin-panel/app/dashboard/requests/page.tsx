@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { requestService } from "@/lib/services/admin-api";
 import type { Request } from "@/lib/services/admin-api";
+import { useToast } from "@/hooks/use-toast";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -19,14 +20,18 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Loader2, AlertCircle, RefreshCw, Search } from "lucide-react";
+import { Loader2, AlertCircle, RefreshCw, Search, Download } from "lucide-react";
 
 interface RequestsState {
   requests: Request[];
+  total: number;
+  page: number;
+  pageSize: number;
   loading: boolean;
   error: string | null;
   searchTerm: string;
   statusFilter: "all" | "pending" | "processing" | "completed" | "failed";
+  sourceFilter: "all" | "ftp" | "direct";
 }
 
 import {
@@ -41,13 +46,19 @@ import { Eye } from "lucide-react";
 export default function RequestsPage() {
   const router = useRouter();
   const { user: currentUser, isLoading: authLoading } = useAuthStore();
-  const [selectedRequest, setSelectedRequest] = useState<Request | null>(null);
+  const { toast } = useToast();
+  const [selectedRequest, setSelectedRequest] = useState<any | null>(null);
+  const [loadingDetails, setLoadingDetails] = useState(false);
   const [state, setState] = useState<RequestsState>({
     requests: [],
+    total: 0,
+    page: 1,
+    pageSize: 50,
     loading: true,
     error: null,
     searchTerm: "",
     statusFilter: "all",
+    sourceFilter: "all",
   });
 
   // Fetch requests
@@ -55,10 +66,12 @@ export default function RequestsPage() {
     const fetchRequests = async () => {
       try {
         setState((prev) => ({ ...prev, loading: true, error: null }));
-        const data = await requestService.getRecentRequests();
+        const skip = (state.page - 1) * state.pageSize;
+        const data = await requestService.getRecentRequests(skip, state.pageSize);
         setState((prev) => ({
           ...prev,
-          requests: data,
+          requests: data.requests,
+          total: data.total,
           loading: false,
         }));
       } catch (error) {
@@ -74,16 +87,19 @@ export default function RequestsPage() {
     if (!authLoading) {
       fetchRequests();
     }
-  }, [authLoading]);
+  }, [authLoading, state.page, state.pageSize]);
 
   // Filter requests
   const filteredRequests = state.requests.filter((req) => {
     const matchesSearch =
       req.id.includes(state.searchTerm) ||
-      req.user_id.includes(state.searchTerm);
+      req.user_id.includes(state.searchTerm) ||
+      (req.name && req.name.includes(state.searchTerm));
     const matchesStatus =
       state.statusFilter === "all" || req.status === state.statusFilter;
-    return matchesSearch && matchesStatus;
+    const matchesSource =
+      state.sourceFilter === "all" || req.source === state.sourceFilter || (req.source == null && state.sourceFilter === "ftp");
+    return matchesSearch && matchesStatus && matchesSource;
   });
 
   const handleRetry = async (id: string, e: React.MouseEvent) => {
@@ -92,9 +108,10 @@ export default function RequestsPage() {
       if (!confirm("آیا مطمئن هستید که می‌خواهید مجدداً تلاش کنید؟")) return;
 
       await requestService.retryRequest(id);
+      toast({ title: "درخواست مجدد ارسال شد", variant: "success" });
       handleRefresh(); // Reload list
     } catch {
-      alert("خطا در ارسال درخواست تلاش مجدد");
+      toast({ title: "خطا در ارسال درخواست تلاش مجدد", variant: "destructive" });
     }
   };
 
@@ -104,21 +121,37 @@ export default function RequestsPage() {
 
       setState((prev) => ({ ...prev, loading: true }));
       const result = await requestService.retryAllFailed();
-      alert(result.message);
+      toast({ title: result.message, variant: "success" });
       handleRefresh();
     } catch {
       setState((prev) => ({ ...prev, loading: false }));
-      alert("خطا در تلاش مجدد همه درخواست‌ها");
+      toast({ title: "خطا در تلاش مجدد همه درخواست‌ها", variant: "destructive" });
+    }
+  };
+
+  const handleReExportAll = async () => {
+    try {
+      if (!confirm("آیا مطمئن هستید که می‌خواهید نتایج ارسال نشده را دوباره در صف ارسال قرار دهید؟")) return;
+
+      setState((prev) => ({ ...prev, loading: true }));
+      const result = await requestService.reExportResults(undefined, true);
+      toast({ title: result.message, variant: "success" });
+      handleRefresh();
+    } catch {
+      setState((prev) => ({ ...prev, loading: false }));
+      toast({ title: "خطا در بازنشانی وضعیت ارسال نتایج", variant: "destructive" });
     }
   };
 
   const handleRefresh = async () => {
     try {
       setState((prev) => ({ ...prev, loading: true }));
-      const data = await requestService.getRecentRequests();
+      const skip = (state.page - 1) * state.pageSize;
+      const data = await requestService.getRecentRequests(skip, state.pageSize);
       setState((prev) => ({
         ...prev,
-        requests: Array.isArray(data) ? data : [],
+        requests: data.requests || [],
+        total: data.total || 0,
         loading: false,
       }));
     } catch {
@@ -127,6 +160,24 @@ export default function RequestsPage() {
         loading: false,
         error: "خطا در تازه‌سازی اطلاعات",
       }));
+    }
+  };
+
+  const handleViewRequest = async (id: string) => {
+    try {
+      setLoadingDetails(true);
+      // set partial request immediately to open modal
+      const partialRequest = state.requests.find(r => r.id === id);
+      if (partialRequest) {
+        setSelectedRequest(partialRequest);
+      }
+      
+      const fullRequest = await requestService.getRequestById(id);
+      setSelectedRequest(fullRequest);
+    } catch (error) {
+      toast({ title: "خطا در دریافت جزئیات درخواست", variant: "destructive" });
+    } finally {
+      setLoadingDetails(false);
     }
   };
 
@@ -179,26 +230,38 @@ export default function RequestsPage() {
                 نظارت و مدیریت درخواست‌های سیستم
               </p>
             </div>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleRefresh}
-              disabled={state.loading}
-            >
-              <RefreshCw className="h-4 w-4" />
-            </Button>
-            {state.requests.some(r => r.status === 'failed') && (
+            <div className="flex gap-2">
               <Button
-                variant="destructive"
+                variant="outline"
                 size="sm"
-                onClick={handleRetryAll}
+                onClick={handleRefresh}
                 disabled={state.loading}
-                className="ml-2"
               >
-                <RefreshCw className="h-4 w-4 mr-2" />
-                تلاش مجدد همه
+                <RefreshCw className="h-4 w-4" />
               </Button>
-            )}
+              {state.requests.some(r => r.status === 'failed') && (
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  onClick={handleRetryAll}
+                  disabled={state.loading}
+                >
+                  <RefreshCw className="h-4 w-4 mr-2" />
+                  تلاش مجدد همه
+                </Button>
+              )}
+              {state.requests.some(r => r.status === 'completed') && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={handleReExportAll}
+                  disabled={state.loading}
+                >
+                  <Download className="h-4 w-4 mr-2" />
+                  ارسال مجدد نتایج
+                </Button>
+              )}
+            </div>
           </div>
         </div>
       </div>
@@ -221,7 +284,7 @@ export default function RequestsPage() {
               <CardTitle className="text-sm font-medium">کل درخواست‌ها</CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="text-3xl font-bold">{state.requests.length}</div>
+              <div className="text-3xl font-bold">{state.total}</div>
             </CardContent>
           </Card>
 
@@ -312,6 +375,27 @@ export default function RequestsPage() {
                   )
                 )}
               </div>
+              <div className="flex gap-1 flex-wrap mt-2 sm:mt-0 sm:mr-4 border-r pr-4 border-gray-200 dark:border-gray-700">
+                {(["all", "ftp", "direct"] as const).map(
+                  (src) => (
+                    <Button
+                      key={src}
+                      variant={state.sourceFilter === src ? "default" : "outline"}
+                      size="sm"
+                      onClick={() =>
+                        setState((prev) => ({
+                          ...prev,
+                          sourceFilter: src,
+                        }))
+                      }
+                    >
+                      {src === "all" && "همه منابع"}
+                      {src === "ftp" && "شبکه درخواست (FTP)"}
+                      {src === "direct" && "شبکه تراست (مستقیم)"}
+                    </Button>
+                  )
+                )}
+              </div>
             </div>
           </CardContent>
         </Card>
@@ -320,7 +404,7 @@ export default function RequestsPage() {
         <Card>
           <CardHeader>
             <CardTitle>لیست درخواست‌ها</CardTitle>
-            <CardDescription>{filteredRequests.length} درخواست</CardDescription>
+            <CardDescription>{state.total} درخواست ثبت شده (نمایش صفحه {state.page})</CardDescription>
           </CardHeader>
           <CardContent>
             {state.loading ? (
@@ -334,6 +418,10 @@ export default function RequestsPage() {
                     <TableRow>
                       <TableHead>ID درخواست</TableHead>
                       <TableHead>کاربر</TableHead>
+                      <TableHead>نام درخواست</TableHead>
+                      <TableHead>نوع درخواست</TableHead>
+                      <TableHead>روش اجرا</TableHead>
+                      <TableHead>منبع</TableHead>
                       <TableHead>وضعیت</TableHead>
                       <TableHead>تاریخ ایجاد</TableHead>
                       <TableHead>آخرین به‌روز رسانی</TableHead>
@@ -353,21 +441,40 @@ export default function RequestsPage() {
                               <span className="text-xs text-gray-400">{request.user_id.substring(0, 8)}...</span>
                             </div>
                           </TableCell>
+                          <TableCell className="font-medium text-sm">
+                            {request.name || "-"}
+                          </TableCell>
+                          <TableCell className="font-medium text-sm">
+                            {request.query_type || "نامشخص"}
+                          </TableCell>
+                          <TableCell>
+                            <Badge
+                              variant="outline"
+                              className={
+                                (request as any).execution_method === "file_request"
+                                  ? "border-purple-300 text-purple-700 dark:border-purple-600 dark:text-purple-300"
+                                  : (request as any).execution_method === "external_api"
+                                    ? "border-blue-300 text-blue-700 dark:border-blue-600 dark:text-blue-300"
+                                    : "border-gray-300 text-gray-700 dark:border-gray-600 dark:text-gray-300"
+                              }
+                            >
+                              {(request as any).execution_method === "file_request"
+                                ? "درخواست فایلی"
+                                : (request as any).execution_method === "external_api"
+                                  ? "API خارجی"
+                                  : "Elasticsearch"}
+                            </Badge>
+                          </TableCell>
+                          <TableCell>
+                            <Badge variant={request.source === "direct" ? "default" : "secondary"}>
+                              {request.source === "direct" ? "مستقیم" : "FTP"}
+                            </Badge>
+                          </TableCell>
                           <TableCell>
                             <div className="flex gap-2 items-center">
                               <Badge variant={getStatusBadgeVariant((request as any).effective_status || request.status)}>
                                 {getStatusLabel((request as any).effective_status || request.status)}
                               </Badge>
-                              {(request as any).is_external_api && (
-                                <Badge variant="secondary" className="bg-purple-100 text-purple-800 dark:bg-purple-900 dark:text-purple-200">
-                                  API: {(request as any).api_name || 'External'}
-                                </Badge>
-                              )}
-                              {!(request as any).is_external_api && request.query_type === 'elasticsearch' && (
-                                <Badge variant="outline" className="bg-blue-50 text-blue-700 dark:bg-blue-900 dark:text-blue-200">
-                                  Elasticsearch
-                                </Badge>
-                              )}
                             </div>
                           </TableCell>
                           <TableCell className="text-sm text-gray-600 dark:text-gray-400">
@@ -392,7 +499,7 @@ export default function RequestsPage() {
                             <Button
                               variant="ghost"
                               size="sm"
-                              onClick={() => setSelectedRequest(request)}
+                              onClick={() => handleViewRequest(request.id)}
                             >
                               <Eye className="h-4 w-4 ml-1" />
                               مشاهده
@@ -413,7 +520,7 @@ export default function RequestsPage() {
                       ))
                     ) : (
                       <TableRow>
-                        <TableCell colSpan={6} className="text-center py-8">
+                        <TableCell colSpan={8} className="text-center py-8">
                           <p className="text-gray-500 dark:text-gray-400">
                             درخواستی یافت نشد
                           </p>
@@ -422,6 +529,31 @@ export default function RequestsPage() {
                     )}
                   </TableBody>
                 </Table>
+                
+                {/* Pagination Controls */}
+                <div className="flex items-center justify-between mt-6">
+                  <div className="text-sm text-gray-500">
+                    نمایش {(state.page - 1) * state.pageSize + 1} تا {Math.min(state.page * state.pageSize, state.total)} از {state.total}
+                  </div>
+                  <div className="flex gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={state.page <= 1 || state.loading}
+                      onClick={() => setState(prev => ({ ...prev, page: prev.page - 1 }))}
+                    >
+                      قبلی
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={state.page * state.pageSize >= state.total || state.loading}
+                      onClick={() => setState(prev => ({ ...prev, page: prev.page + 1 }))}
+                    >
+                      بعدی
+                    </Button>
+                  </div>
+                </div>
               </div>
             )}
           </CardContent>
@@ -437,6 +569,12 @@ export default function RequestsPage() {
               اطلاعات کامل درخواست و پاسخ سیستم
             </DialogDescription>
           </DialogHeader>
+          
+          {loadingDetails && !selectedRequest?.query_params ? (
+            <div className="flex justify-center items-center py-12">
+              <Loader2 className="h-8 w-8 animate-spin text-gray-500" />
+            </div>
+          ) : (
           <div className="flex-1 mt-4 overflow-y-auto">
             <div className="space-y-6 p-1">
               {/* User & ID Info */}
@@ -471,6 +609,18 @@ export default function RequestsPage() {
                   </p>
                 </div>
               </div>
+
+              {/* Meta Content */}
+              {selectedRequest?.meta && (
+                <div>
+                  <h4 className="text-sm font-medium mb-2">متادیتا (Subuser و داده‌های رهگیری)</h4>
+                  <div className="rounded-md bg-gray-950 p-4 overflow-auto">
+                    <pre className="text-xs text-gray-50 font-mono">
+                      {JSON.stringify(selectedRequest.meta, null, 2)}
+                    </pre>
+                  </div>
+                </div>
+              )}
 
               {/* Request Content */}
               <div>
@@ -591,6 +741,7 @@ export default function RequestsPage() {
               </div>
             </div>
           </div>
+          )}
         </DialogContent>
       </Dialog>
     </div>

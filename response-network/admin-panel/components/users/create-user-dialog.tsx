@@ -34,6 +34,7 @@ import { Switch } from "@/components/ui/switch";
 import { Loader2 } from "lucide-react";
 import { userService, profileTypeService } from "@/lib/services/admin-api";
 import type { ProfileType } from "@/lib/services/admin-api";
+import { useToast } from "@/hooks/use-toast";
 
 const createUserSchema = z.object({
     username: z.string().min(3, "نام کاربری باید حداقل 3 کاراکتر باشد"),
@@ -41,8 +42,11 @@ const createUserSchema = z.object({
     password: z.string().min(8, "رمز عبور باید حداقل 8 کاراکتر باشد"),
     full_name: z.string().min(1, "نام کامل الزامی است"),
     profile_type: z.string().min(1, "نوع پروفایل الزامی است"),
+    priority: z.coerce.number().min(1, "حداقل اولویت ۱ است").max(10, "حداکثر اولویت ۱۰ است").default(5),
     daily_request_limit: z.number().min(1).default(1000),
     monthly_request_limit: z.number().min(1).default(10000),
+    rate_limit_per_minute: z.number().min(1).default(10),
+    rate_limit_per_hour: z.number().min(1).default(100),
     force_password_change: z.boolean().default(false),
     allowed_ips_str: z.string().optional(),
 });
@@ -60,6 +64,7 @@ export function CreateUserDialog({
     onOpenChange,
     onSuccess,
 }: CreateUserDialogProps) {
+    const { toast } = useToast();
     const [isLoading, setIsLoading] = useState(false);
     const [profileTypes, setProfileTypes] = useState<ProfileType[]>([]);
     const [loadingProfileTypes, setLoadingProfileTypes] = useState(true);
@@ -73,8 +78,11 @@ export function CreateUserDialog({
             password: "",
             full_name: "",
             profile_type: "user",
+            priority: 5,
             daily_request_limit: 1000,
             monthly_request_limit: 10000,
+            rate_limit_per_minute: 10,
+            rate_limit_per_hour: 100,
             force_password_change: true,
             allowed_ips_str: "",
         },
@@ -101,21 +109,28 @@ export function CreateUserDialog({
             setIsLoading(true);
             const submitData = {
                 ...data,
-                allowed_ips: data.allowed_ips_str ? data.allowed_ips_str.split(",").map(ip => ip.trim()).filter(Boolean) : []
+                allowed_ips: data.allowed_ips_str ? data.allowed_ips_str.split(",").map(ip => ip.trim()).filter(Boolean) : [],
+                rate_limit_per_minute: data.rate_limit_per_minute,
+                rate_limit_per_hour: data.rate_limit_per_hour,
+                priority: data.priority ?? 5,
             };
-            // @ts-ignore
-            delete submitData.allowed_ips_str;
+            
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            delete (submitData as any).allowed_ips_str;
 
             await userService.createUser(submitData);
             form.reset();
+            toast({ title: "کاربر با موفقیت ایجاد شد", variant: "success" });
             onSuccess();
             onOpenChange(false);
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
         } catch (error: any) {
             console.error("Error creating user:", error);
+            const msg = error.response?.data?.detail || "خطا در ایجاد کاربر";
             form.setError("root", {
-                message: error.response?.data?.detail || "خطا در ایجاد کاربر",
+                message: msg,
             });
+            toast({ title: "خطا در ایجاد کاربر", description: msg, variant: "destructive" });
         } finally {
             setIsLoading(false);
         }
@@ -240,6 +255,32 @@ export function CreateUserDialog({
                                     </Select>
                                     <FormDescription>
                                         سطح دسترسی کاربر را مشخص کنید
+                                    </FormDescription>
+                                    <FormMessage />
+                                </FormItem>
+                            )}
+                        />
+
+                        <FormField
+                            control={form.control}
+                            name="priority"
+                            render={({ field }: any) => (
+                                <FormItem>
+                                    <FormLabel>اولویت پردازش شبکه (۱ تا ۱۰)</FormLabel>
+                                    <FormControl>
+                                        <Input
+                                            type="number"
+                                            min={1}
+                                            max={10}
+                                            placeholder="5"
+                                            {...field}
+                                            onChange={(e: any) =>
+                                                field.onChange(parseInt(e.target.value) || 5)
+                                            }
+                                        />
+                                    </FormControl>
+                                    <FormDescription>
+                                        اولویت پردازش درخواست‌های این کاربر در صف پردازش شبکه (۱ کمترین، ۱۰ بیشترین - پیش‌فرض: ۵)
                                     </FormDescription>
                                     <FormMessage />
                                 </FormItem>

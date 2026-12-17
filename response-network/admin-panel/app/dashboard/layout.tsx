@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
@@ -24,75 +24,50 @@ import {
   Settings as SettingsIcon,
   HardDrive,
   FileUp,
+  BookOpen,
 } from "lucide-react";
 import { useTheme } from "next-themes";
 
-const navigation = [
+const navigationGroups = [
   {
-    name: "داشبورد",
-    href: "/dashboard",
-    icon: LayoutDashboard,
+    title: "عمومی",
+    items: [
+      { name: "داشبورد", href: "/dashboard", icon: LayoutDashboard },
+      { name: "درخواست‌ها", href: "/dashboard/requests", icon: Zap },
+    ]
   },
   {
-    name: "انواع پروفایل",
-    href: "/dashboard/profile-types",
-    icon: Shield,
+    title: "دسترسی و کاربران",
+    items: [
+      { name: "کاربران", href: "/dashboard/users", icon: Users },
+      { name: "انواع پروفایل", href: "/dashboard/profile-types", icon: Shield },
+      { name: "لاگ‌های ممیزی", href: "/dashboard/audit-logs", icon: Shield },
+    ]
   },
   {
-    name: "کاربران",
-    href: "/dashboard/users",
-    icon: Users,
+    title: "پیکربندی اصلی",
+    items: [
+      { name: "انواع درخواست", href: "/dashboard/request-types", icon: FileCode },
+      { name: "درخواست‌های فایلی", href: "/dashboard/file-request-configs", icon: FileUp },
+      { name: "دیکشنری داده‌ها", href: "/dashboard/dictionary", icon: BookOpen },
+      { name: "API‌های خارجی", href: "/dashboard/external-apis", icon: Globe },
+    ]
   },
   {
-    name: "لاگ‌های ممیزی",
-    href: "/dashboard/audit-logs",
-    icon: Shield,
+    title: "زیرساخت و همگام‌سازی",
+    items: [
+      { name: "تنظیمات همگام‌سازی", href: "/dashboard/exports", icon: Download },
+      { name: "تنظیمات Elasticsearch", href: "/dashboard/elasticsearch-configs", icon: Database },
+      { name: "تنظیمات Object Storage", href: "/dashboard/object-storage-configs", icon: Server },
+      { name: "پروفایل‌های FTP", href: "/dashboard/ftp-profiles", icon: HardDrive },
+    ]
   },
   {
-    name: "انواع درخواست",
-    href: "/dashboard/request-types",
-    icon: FileCode,
-  },
-  {
-    name: "API‌های خارجی",
-    href: "/dashboard/external-apis",
-    icon: Globe,
-  },
-  {
-    name: "درخواست‌ها",
-    href: "/dashboard/requests",
-    icon: Zap,
-  },
-  {
-    name: "تنظیمات همگام‌سازی",
-    href: "/dashboard/exports",
-    icon: Download,
-  },
-  {
-    name: "تنظیمات Elasticsearch",
-    href: "/dashboard/elasticsearch-configs",
-    icon: Database,
-  },
-  {
-    name: "پروفایل‌های FTP",
-    href: "/dashboard/ftp-profiles",
-    icon: HardDrive,
-  },
-  {
-    name: "درخواست‌های فایلی",
-    href: "/dashboard/file-request-configs",
-    icon: FileUp,
-  },
-  {
-    name: "مدیریت تسک‌ها و ورکرها",
-    href: "/dashboard/workers",
-    icon: Network,
-  },
-  {
-    name: "تنظیمات Object Storage",
-    href: "/dashboard/object-storage-configs",
-    icon: Server,
-  },
+    title: "عملیات و نگهداری",
+    items: [
+      { name: "مدیریت تسک‌ها و ورکرها", href: "/dashboard/workers", icon: Network },
+    ]
+  }
 ];
 
 const settingsNavigation = [
@@ -109,6 +84,7 @@ export default function DashboardLayout({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const router = useRouter();
   const { user, logout, isLoading } = useAuthStore();
   const { theme, setTheme } = useTheme();
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -123,7 +99,36 @@ export default function DashboardLayout({
     logout();
   };
 
+  const isAdmin = user?.profile_type === 'admin' || user?.role === 'admin';
+
+  // Allowed paths for non-admin users
+  const isAllowedForNonAdmin = (path: string) => {
+    return (
+      path === "/dashboard" ||
+      path === "/dashboard/requests" ||
+      path.startsWith("/dashboard/requests/")
+    );
+  };
+
+  const isAccessingAdminRoute = mounted && user && !isAdmin && !isAllowedForNonAdmin(pathname);
+
+  useEffect(() => {
+    if (mounted && !isLoading && !user) {
+      logout();
+    }
+  }, [user, isLoading, logout, mounted]);
+
+  useEffect(() => {
+    if (isAccessingAdminRoute) {
+      router.replace("/dashboard");
+    }
+  }, [isAccessingAdminRoute, router]);
+
   if (!mounted) return null;
+
+  const visibleGroups = isAdmin
+    ? navigationGroups
+    : navigationGroups.filter(group => group.title === "عمومی");
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-900">
@@ -147,25 +152,33 @@ export default function DashboardLayout({
           className={`${sidebarOpen ? "block" : "hidden"
             } lg:block fixed lg:relative w-64 h-screen bg-white dark:bg-gray-800 border-r border-gray-200 dark:border-gray-700 overflow-y-auto z-10 mt-14 lg:mt-0`}
         >
-          <nav className="space-y-1 px-2 py-4">
-            {navigation.map((item) => {
-              const Icon = item.icon;
-              // Check if current path matches or if it's exports page redirecting to storage-settings
-              const isActive = pathname === item.href || 
-                (item.href === "/dashboard/exports" && pathname === "/dashboard/storage-settings");
-              return (
-                <Link key={item.href} href={item.href}>
-                  <Button
-                    variant={isActive ? "default" : "ghost"}
-                    className="w-full justify-start gap-3"
-                    onClick={() => setSidebarOpen(false)}
-                  >
-                    <Icon className="h-5 w-5" />
-                    <span>{item.name}</span>
-                  </Button>
-                </Link>
-              );
-            })}
+          <nav className="space-y-6 px-2 py-4 pb-24">
+            {visibleGroups.map((group, idx) => (
+              <div key={idx}>
+                <h3 className="px-3 mb-2 text-xs font-semibold text-gray-500 uppercase tracking-wider dark:text-gray-400">
+                  {group.title}
+                </h3>
+                <div className="space-y-1">
+                  {group.items.map((item) => {
+                    const Icon = item.icon;
+                    const isActive = pathname === item.href || 
+                      (item.href === "/dashboard/exports" && pathname === "/dashboard/storage-settings");
+                    return (
+                      <Link key={item.href} href={item.href}>
+                        <Button
+                          variant={isActive ? "default" : "ghost"}
+                          className={`w-full justify-start gap-3 ${isActive ? "" : "text-gray-600 dark:text-gray-300"}`}
+                          onClick={() => setSidebarOpen(false)}
+                        >
+                          <Icon className="h-5 w-5" />
+                          <span>{item.name}</span>
+                        </Button>
+                      </Link>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
           </nav>
 
           {/* Sidebar Footer */}
@@ -180,16 +193,18 @@ export default function DashboardLayout({
                     {user?.email}
                   </p>
                 </div>
-                <Link href="/dashboard/settings">
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-8 w-8"
-                    onClick={() => setSidebarOpen(false)}
-                  >
-                    <SettingsIcon className="h-4 w-4" />
-                  </Button>
-                </Link>
+                {isAdmin && (
+                  <Link href="/dashboard/settings">
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-8 w-8"
+                      onClick={() => setSidebarOpen(false)}
+                    >
+                      <SettingsIcon className="h-4 w-4" />
+                    </Button>
+                  </Link>
+                )}
               </div>
             </div>
 
@@ -222,7 +237,20 @@ export default function DashboardLayout({
 
         {/* Main Content */}
         <main className="flex-1 overflow-y-auto pt-14 lg:pt-0">
-          {children}
+          {isAccessingAdminRoute ? (
+            <div className="flex h-full items-center justify-center p-8">
+              <div className="text-center space-y-2">
+                <p className="text-lg font-medium text-gray-900 dark:text-gray-100">
+                  دسترسی غیرمجاز
+                </p>
+                <p className="text-sm text-gray-500 dark:text-gray-400">
+                  شما به این صفحه دسترسی ندارید. در حال انتقال به داشبورد...
+                </p>
+              </div>
+            </div>
+          ) : (
+            children
+          )}
         </main>
       </div>
 

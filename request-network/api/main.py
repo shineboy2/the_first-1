@@ -25,7 +25,7 @@ from core.rate_limiter import RateLimiter
 from core.exceptions import global_exception_handler
 from rate_limit_middleware import RateLimitGracePeriodMiddleware
 from db.session import get_db_session
-from routers import auth_router, request_router, admin_router, settings_router, admin_imports, api_key_router, request_types_router
+from routers import auth_router, request_router, admin_router, admin_tasks, settings_router, admin_imports, api_key_router, request_types_router
 from routers import users as users_router  # Import users router
 from routers import external_request
 from routers import captcha_router
@@ -91,6 +91,7 @@ app.include_router(captcha_router.router, prefix=settings.API_V1_STR)
 app.include_router(users_router.router, prefix=settings.API_V1_STR)
 app.include_router(request_router.router, prefix=settings.API_V1_STR)
 app.include_router(admin_router.router, prefix=settings.API_V1_STR)
+app.include_router(admin_tasks.router, prefix=settings.API_V1_STR)
 app.include_router(user_management_router.router, prefix=settings.API_V1_STR)
 app.include_router(settings_router.router, prefix=settings.API_V1_STR)
 app.include_router(external_request.router, prefix=settings.API_V1_STR)

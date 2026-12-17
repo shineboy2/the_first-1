@@ -16,7 +16,19 @@ from models.request_type import RequestType
 from models.query_result import QueryResult
 from models.elasticsearch_config import ElasticsearchConfig
 from models.constants import RequestState
+from models.global_mapping import GlobalIndexMapping
+
 # External API handler is now loaded dynamically via HandlerRegistry
+
+def get_global_mappings(db):
+    indices = db.query(GlobalIndexMapping).all()
+    index_map = {idx.raw_index: idx.display_name for idx in indices}
+    field_map_by_index = {}
+    for idx in indices:
+        field_map_by_index[idx.raw_index] = {
+            f.raw_field: f.display_name for f in idx.fields
+        }
+    return index_map, field_map_by_index
 
 def classify_error(e: Exception) -> str:
     """Classify exception as 'permanent' or 'transient'."""
@@ -305,14 +317,22 @@ def execute_pending_queries(self):
                     # Step 4: Build result (apply field/index mappings like standard ES flow)
                     from collections import defaultdict
 
-                    field_map = file_req_type.field_mapping or {}
-                    index_map = file_req_type.index_mapping or {}
+                    use_global_mapping = file_req_type.use_global_mapping
+                    index_map = {}
+                    field_map_by_index = {}
+                    if use_global_mapping:
+                        index_map, field_map_by_index = get_global_mappings(db)
 
                     grouped = defaultdict(list)
                     for h in enriched_hits:
                         source = h.get("_source")
                         if source is None:
                             source = h.get("fields", {})
+                        
+                        raw_index = h.get("_index", "unknown")
+                        display_index = index_map.get(raw_index, raw_index)
+                        
+                        field_map = field_map_by_index.get(raw_index, {})
                         if field_map:
                             mapped_source = {}
                             for key, value in source.items():
@@ -320,8 +340,6 @@ def execute_pending_queries(self):
                                 mapped_source[mapped_key] = value
                             source = mapped_source
 
-                        raw_index = h.get("_index", "unknown")
-                        display_index = index_map.get(raw_index, raw_index)
                         grouped[display_index].append(source)
 
                     result_data = {
@@ -523,24 +541,29 @@ def execute_pending_queries(self):
                 hits = es_result.get("hits", {}).get("hits", [])
 
                 # Load mappings from RequestType
-                field_map = request_type.field_mapping or {}
-                index_map = request_type.index_mapping or {}
+                use_global_mapping = request_type.use_global_mapping
+                index_map = {}
+                field_map_by_index = {}
+                if use_global_mapping:
+                    index_map, field_map_by_index = get_global_mappings(db)
 
                 grouped = defaultdict(list)
                 for h in hits:
                     source = h.get("_source", {})
 
                     # Apply field mapping (rename keys)
+                    # Apply index mapping (alias real index name)
+                    raw_index = h.get("_index", "unknown")
+                    display_index = index_map.get(raw_index, raw_index)
+
+                    # Apply field mapping per index
+                    field_map = field_map_by_index.get(raw_index, {})
                     if field_map:
                         mapped_source = {}
                         for key, value in source.items():
                             mapped_key = field_map.get(key, key)
                             mapped_source[mapped_key] = value
                         source = mapped_source
-
-                    # Apply index mapping (alias real index name)
-                    raw_index = h.get("_index", "unknown")
-                    display_index = index_map.get(raw_index, raw_index)
 
                     grouped[display_index].append(source)
 

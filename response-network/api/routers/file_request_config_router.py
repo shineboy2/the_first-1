@@ -127,6 +127,7 @@ async def update_file_request_config(
                 detail="Receive FTP profile not found",
             )
 
+    from fastapi.encoders import jsonable_encoder
     updated = await crud_frc.update_file_request_config(db, config_id, config_in)
     if not updated:
         raise HTTPException(
@@ -134,7 +135,8 @@ async def update_file_request_config(
             detail="File request config not found",
         )
     
-    await create_audit_log(db, "FILE_REQUEST_CONFIG_UPDATED", request, user_id=current_user.id, resource_type="FileRequestConfig", resource_id=str(updated.id), meta=config_in.dict(exclude_unset=True))
+    meta_dict = jsonable_encoder(config_in.model_dump(exclude_unset=True))
+    await create_audit_log(db, "FILE_REQUEST_CONFIG_UPDATED", request, user_id=current_user.id, resource_type="FileRequestConfig", resource_id=str(updated.id), meta=meta_dict)
     
     return updated
 

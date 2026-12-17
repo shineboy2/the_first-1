@@ -112,13 +112,19 @@ def import_requests_from_request_network(self):
                             db.add(new_request)
                             total_imported += 1
                         else:
-                            if existing.status in [RequestState.FAILED.value, RequestState.ERROR.value]:
+                            is_retry = req_data.get("is_retry", False)
+                            if is_retry or existing.status in [RequestState.FAILED.value, RequestState.ERROR.value]:
                                 existing.status = RequestState.PENDING.value
+                                existing.attempt_count = 0
                                 existing.retry_count = existing.retry_count + 1
                                 if hasattr(existing, 'worker_id'):
                                     existing.worker_id = None
                                 if hasattr(existing, 'lease_until'):
                                     existing.lease_until = None
+                                    
+                                if existing.result:
+                                    existing.result.exported_at = None
+                                    
                                 total_imported += 1
                             else:
                                 total_duplicates += 1

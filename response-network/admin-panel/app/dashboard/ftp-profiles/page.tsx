@@ -26,6 +26,7 @@ import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Switch } from "@/components/ui/switch";
 import { Loader2 } from "lucide-react";
+import { useToast } from "@/hooks/use-toast";
 
 import adminApi, { FTPProfile, FTPProfileCreate } from "@/lib/services/admin-api";
 
@@ -40,6 +41,7 @@ export default function FTPProfilesPage() {
     const [editingProfile, setEditingProfile] = useState<FTPProfile | null>(null);
     const [testingId, setTestingId] = useState<string | null>(null);
     const [testResult, setTestResult] = useState<string | null>(null);
+    const { toast } = useToast();
 
     // Form state
     const [form, setForm] = useState<FTPProfileCreate>({
@@ -94,13 +96,17 @@ export default function FTPProfilesPage() {
                 const updateData: any = { ...form };
                 if (!updateData.password) delete updateData.password;
                 await adminApi.ftpProfileService.updateProfile(editingProfile.id, updateData);
+                toast({ title: "پروفایل با موفقیت ویرایش شد", variant: "success" });
             } else {
                 await adminApi.ftpProfileService.createProfile(form);
+                toast({ title: "پروفایل با موفقیت ایجاد شد", variant: "success" });
             }
             setDialogOpen(false);
             fetchProfiles();
         } catch (err: any) {
-            setError(err?.response?.data?.detail || "خطا در ذخیره پروفایل FTP");
+            const msg = err?.response?.data?.detail || "خطا در ذخیره پروفایل FTP";
+            setError(msg);
+            toast({ title: "خطا در ذخیره پروفایل", description: msg, variant: "destructive" });
         }
     };
 
@@ -108,9 +114,12 @@ export default function FTPProfilesPage() {
         if (!confirm("آیا از حذف این پروفایل FTP اطمینان دارید؟")) return;
         try {
             await adminApi.ftpProfileService.deleteProfile(id);
+            toast({ title: "پروفایل با موفقیت حذف شد", variant: "success" });
             fetchProfiles();
-        } catch (err) {
-            setError("خطا در حذف پروفایل FTP");
+        } catch (err: any) {
+            const msg = err?.response?.data?.detail || "خطا در حذف پروفایل FTP";
+            setError(msg);
+            toast({ title: "خطا در حذف", description: msg, variant: "destructive" });
         }
     };
 
@@ -119,14 +128,20 @@ export default function FTPProfilesPage() {
         setTestResult(null);
         try {
             const result = await adminApi.ftpProfileService.testConnection(id);
-            setTestResult(
-                result.success
-                    ? `✅ اتصال برقرار شد | خواندن: ${result.can_read ? "✓" : "✗"} | نوشتن: ${result.can_write ? "✓" : "✗"}`
-                    : `❌ ${result.message}`
-            );
+            if (result.success) {
+                const msg = `✅ اتصال برقرار شد | خواندن: ${result.can_read ? "✓" : "✗"} | نوشتن: ${result.can_write ? "✓" : "✗"}`;
+                setTestResult(msg);
+                toast({ title: "تست موفق", description: msg, variant: "success" });
+            } else {
+                const msg = `❌ ${result.message}`;
+                setTestResult(msg);
+                toast({ title: "خطا در تست اتصال", description: msg, variant: "destructive" });
+            }
             fetchProfiles(); // Refresh last_tested_at
-        } catch (err) {
-            setTestResult("❌ خطا در تست اتصال");
+        } catch (err: any) {
+            const msg = err?.response?.data?.detail || "خطا در تست اتصال";
+            setTestResult(`❌ ${msg}`);
+            toast({ title: "خطا", description: msg, variant: "destructive" });
         } finally {
             setTestingId(null);
         }

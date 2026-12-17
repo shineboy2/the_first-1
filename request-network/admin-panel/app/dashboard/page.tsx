@@ -6,7 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { statsService, requestService } from "@/lib/services/admin-api";
-import type { SystemStats, SyncStatus, RequestData } from "@/lib/services/admin-api";
+import type { SystemStats, Request } from "@/lib/services/admin-api";
 import { Loader2, CheckCircle2, XCircle, Clock, Users, Activity, Layers, BarChart3, Database, AlertCircle, RefreshCw } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -43,8 +43,8 @@ export default function DashboardPage() {
   const { user, logout } = useAuthStore();
   const router = useRouter();
   const [systemStats, setSystemStats] = useState<SystemStats | null>(null);
-  const [syncStatus, setSyncStatus] = useState<SyncStatus | null>(null);
-  const [userRequests, setUserRequests] = useState<RequestData[]>([]);
+  const [syncStatus, setSyncStatus] = useState<any | null>(null);
+  const [userRequests, setUserRequests] = useState<Request[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -78,7 +78,8 @@ export default function DashboardPage() {
     };
 
     if (user) {
-      if (user.profile_type !== 'admin') {
+      const isAdmin = user.profile_type === 'admin' || user.role === 'admin';
+      if (!isAdmin) {
         fetchUserData();
       } else {
         fetchData();
@@ -94,7 +95,8 @@ export default function DashboardPage() {
   if (!user) return null;
 
   // Render minimal dashboard for non-admins
-  if (user.profile_type !== 'admin') {
+  const isAdmin = user.profile_type === 'admin' || user.role === 'admin';
+  if (!isAdmin) {
     // Calculate stats from the first few requests or maybe just use what we have
     // Actually we fetched 10 recent requests, we could summarize them or just show them.
     // Let's do a simple count by status based on the fetched recent requests (just for a quick chart)
@@ -155,7 +157,7 @@ export default function DashboardPage() {
               </CardHeader>
               <CardContent className="h-[250px] flex items-center justify-center">
                 {userChartData.length > 0 ? (
-                  <ResponsiveContainer width="100%" height="100%">
+                  <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
                     <PieChart>
                       <Pie
                         data={userChartData}
@@ -333,7 +335,7 @@ export default function DashboardPage() {
             <div className="bg-white dark:bg-gray-800 p-4 rounded-lg shadow-sm border border-gray-100 dark:border-gray-700">
               <h3 className="text-sm font-semibold mb-3">وضعیت ارتباط شبکه (Sync)</h3>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
-                {Object.entries(syncStatus).map(([key, data]) => {
+                {Object.entries(syncStatus).map(([key, data]: [string, any]) => {
                   const isError = Object.hasOwn(data as object, 'error') || data.status === 'No data received' || data.status === 'Never synced';
                   return (
                     <div key={key} className={`p-3 rounded border-l-4 ${isError ? 'bg-red-50 dark:bg-red-900/20 border-red-500' : 'bg-green-50 dark:bg-green-900/20 border-green-500'}`}>
@@ -371,7 +373,7 @@ export default function DashboardPage() {
               </CardHeader>
               <CardContent className="h-[300px]">
                 {statusData.length > 0 ? (
-                  <ResponsiveContainer width="100%" height="100%">
+                  <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
                     <PieChart>
                       <Pie
                         data={statusData}
@@ -381,7 +383,7 @@ export default function DashboardPage() {
                         outerRadius={100}
                         fill="#8884d8"
                         dataKey="value"
-                        label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
+                        label={({ name, percent }) => `${name} ${((percent || 0) * 100).toFixed(0)}%`}
                       >
                         {statusData.map((entry, index) => (
                           <Cell key={`cell-${index}`} fill={entry.color} />
@@ -405,7 +407,7 @@ export default function DashboardPage() {
               </CardHeader>
               <CardContent className="h-[300px]">
                 {typesData.length > 0 ? (
-                  <ResponsiveContainer width="100%" height="100%">
+                  <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
                     <PieChart>
                       <Pie
                         data={typesData}
@@ -440,7 +442,7 @@ export default function DashboardPage() {
               </CardHeader>
               <CardContent className="h-[400px]">
                 {systemStats.requests_by_type && systemStats.requests_by_type.length > 0 ? (
-                  <ResponsiveContainer width="100%" height="100%">
+                  <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
                     <BarChart data={systemStats.requests_by_type} layout="vertical" margin={{ top: 20, right: 30, left: 100, bottom: 5 }}>
                       <CartesianGrid strokeDasharray="3 3" horizontal={false} />
                       <XAxis type="number" />

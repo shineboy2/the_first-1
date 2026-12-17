@@ -71,6 +71,7 @@ def export_pending_requests(self):
         claim_query = db.query(RequestModel).options(joinedload(RequestModel.user)).filter(
             or_(
                 RequestModel.status == RequestState.PENDING.value,
+                RequestModel.status == RequestState.RETRYING.value,
                 (RequestModel.status == RequestState.EXPORTING.value) & (RequestModel.lease_until < now)
             )
         ).order_by(
@@ -89,6 +90,8 @@ def export_pending_requests(self):
 
         # Mark them as EXPORTING to release DB lock but retain logical lock
         for req in pending_requests:
+            if not hasattr(req, '_original_status'):
+                req._original_status = req.status
             req.status = RequestState.EXPORTING.value
             req.worker_id = worker_uuid
             req.lease_until = now + timedelta(minutes=10)
@@ -103,6 +106,8 @@ def export_pending_requests(self):
         # 2. Prepare JSONL content
         jsonl_lines = []
         for req in pending_requests:
+            is_retry = (getattr(req, '_original_status', None) == RequestState.RETRYING.value) or (req.attempt_count > 0)
+            
             jsonl_lines.append(json.dumps({
                 "id": str(req.id),
                 "user_id": str(req.user_id),
@@ -111,7 +116,8 @@ def export_pending_requests(self):
                 "query_params": req.query_params or {},
                 "priority": req.priority,
                 "created_at": req.created_at.isoformat() if req.created_at else None,
-                "name": getattr(req, "name", None)
+                "name": getattr(req, "name", None),
+                "is_retry": is_retry
             }, ensure_ascii=False))
         
         file_data = "\n".join(jsonl_lines)

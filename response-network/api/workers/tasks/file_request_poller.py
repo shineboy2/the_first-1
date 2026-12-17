@@ -233,6 +233,7 @@ def poll_file_responses(self):
                                     executed_at=datetime.utcnow(),
                                 )
                                 db.add(new_qr)
+                                db.flush()  # Flush so subsequent requests in this loop find it
 
                             # Mark as completed
                             freq.status = "completed"

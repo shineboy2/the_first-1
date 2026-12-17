@@ -221,12 +221,9 @@ services:
     restart: always
 
   req-admin:
-    build:
-      context: ../request-network/admin-panel
-      dockerfile: Dockerfile
-      args:
-        - NEXT_PUBLIC_API_URL=http://localhost:${REQ_API_PORT:-8001}
+    image: node:20-slim
     container_name: sim-req-admin
+    working_dir: /app
     logging:
       driver: "json-file"
       options:
@@ -234,6 +231,9 @@ services:
         max-file: "3"
     environment:
       - NEXT_PUBLIC_API_URL=http://localhost:${REQ_API_PORT:-8001}
+    command: npm run dev
+    volumes:
+      - ../request-network/admin-panel:/app
     ports:
       - "${REQ_ADMIN_PORT:-3001}:3001"
     networks:
@@ -303,7 +303,7 @@ services:
       options:
         max-size: "15m"
         max-file: "3"
-    command: uvicorn main:app --host 0.0.0.0 --port 8000
+    command: uvicorn main:app --host 0.0.0.0 --port 8000 --reload
     environment:
       - PYTHONUNBUFFERED=1
       - RESPONSE_DB_HOST=resp-db
@@ -419,12 +419,9 @@ services:
     restart: always
 
   resp-admin:
-    build:
-      context: ../response-network/admin-panel
-      dockerfile: Dockerfile
-      args:
-        - NEXT_PUBLIC_API_URL=http://localhost:${RESP_API_PORT:-8000}
+    image: node:20-slim
     container_name: sim-resp-admin
+    working_dir: /app
     logging:
       driver: "json-file"
       options:
@@ -432,6 +429,9 @@ services:
         max-file: "3"
     environment:
       - NEXT_PUBLIC_API_URL=http://localhost:${RESP_API_PORT:-8000}
+    command: npm run dev
+    volumes:
+      - ../response-network/admin-panel:/app
     ports:
       - "${RESP_ADMIN_PORT:-3000}:3000"
     networks:

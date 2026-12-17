@@ -162,10 +162,7 @@ export default function LoginPage() {
     }
   }
 
-  if (!mounted) {
-    return null;
-  }
-
+  // Removed mounted check to allow SSR
   return (
     <div className="w-full max-w-md relative z-10 p-4">
         {/* Logo/Title */}

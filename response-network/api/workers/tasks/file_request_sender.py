@@ -133,6 +133,10 @@ def send_file_request(self, file_request_id: str):
         # 8. Update status
         file_req.status = "waiting_response"
         file_req.uploaded_at = datetime.utcnow()
+        
+        # Mark incoming_req as exported so execute_query.py doesn't re-claim it
+        incoming_req.status = "exported"
+        
         db.commit()
 
         logger.info(

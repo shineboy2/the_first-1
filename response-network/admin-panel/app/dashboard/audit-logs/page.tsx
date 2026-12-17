@@ -47,15 +47,14 @@ function AuditLogsContent() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [searchTerm, setSearchTerm] = useState(searchParams.get("user_id") || "");
+    const [activeTab, setActiveTab] = useState("response");
     
     const fetchLogs = async () => {
         try {
             setLoading(true);
             setError(null);
 
-
-
-            const data = await adminApi.auditLogService.getLogs({ limit: 100 });
+            const data = await adminApi.auditLogService.getLogs({ network: activeTab, limit: 100 });
             setLogs(data.items || []);
         } catch (err: any) {
             console.error("Error fetching audit logs:", err);
@@ -69,7 +68,7 @@ function AuditLogsContent() {
         if (!authLoading && currentUser) {
             fetchLogs();
         }
-    }, [authLoading, currentUser]);
+    }, [authLoading, currentUser, activeTab]);
 
     const filteredLogs = logs.filter(log => 
         (log.action && log.action.toLowerCase().includes(searchTerm.toLowerCase())) ||
@@ -113,6 +112,21 @@ function AuditLogsContent() {
                         <AlertDescription>{error}</AlertDescription>
                     </Alert>
                 )}
+
+                <div className="flex space-x-2 space-x-reverse mb-6">
+                    <Button
+                        variant={activeTab === "response" ? "default" : "outline"}
+                        onClick={() => setActiveTab("response")}
+                    >
+                        لاگ‌های شبکه پاسخ
+                    </Button>
+                    <Button
+                        variant={activeTab === "request" ? "default" : "outline"}
+                        onClick={() => setActiveTab("request")}
+                    >
+                        لاگ‌های شبکه درخواست
+                    </Button>
+                </div>
 
                 <Card className="mb-6">
                     <CardHeader>

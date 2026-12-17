@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Loader2, RefreshCw, Save, HardDrive } from "lucide-react";
+import { Loader2, RefreshCw, Save, HardDrive, AlertCircle } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
@@ -100,6 +100,25 @@ export default function SettingsPage() {
         }
     };
 
+    const handleTestConnection = async () => {
+        setLoading(true);
+        setError(null);
+        setSuccessMsg(null);
+        try {
+            const result = await api.post(`/api/v1/admin/imports/test-connection/${activeTab}`);
+            if (result.data && result.data.success) {
+                setSuccessMsg(result.data.message);
+            } else {
+                setError(result.data?.message || "خطا در تست اتصال");
+            }
+        } catch (err: any) {
+            console.error("Error testing connection:", err);
+            setError("خطا در برقراری ارتباط با سرور");
+        } finally {
+            setLoading(false);
+        }
+    };
+
     const handleTriggerAdminImport = async () => {
         if (!confirm("آیا از اجرای دستور همگام‌سازی کاربری اطمینان دارید؟")) return;
         setLoading(true);
@@ -109,6 +128,34 @@ export default function SettingsPage() {
         } catch (err: any) {
             console.error("Error triggering import:", err);
             setError("خطا در اجرای همگام‌سازی");
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const handleTriggerRequestTypesImport = async () => {
+        if (!confirm("آیا از اجرای دستور همگام‌سازی انواع درخواست اطمینان دارید؟")) return;
+        setLoading(true);
+        try {
+            await api.post(`/api/v1/admin/imports/test/request_types_import`);
+            setSuccessMsg("فرآیند همگام‌سازی انواع درخواست در پس‌زمینه شروع شد");
+        } catch (err: any) {
+            console.error("Error triggering request types import:", err);
+            setError("خطا در اجرای همگام‌سازی انواع درخواست");
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const handleTriggerAuditExport = async () => {
+        if (!confirm("آیا از اجرای دستور ارسال لاگ‌های ممیزی اطمینان دارید؟")) return;
+        setLoading(true);
+        try {
+            await api.post(`/api/v1/admin/imports/test/audit_export`);
+            setSuccessMsg("فرآیند ارسال لاگ‌های ممیزی در پس‌زمینه شروع شد");
+        } catch (err: any) {
+            console.error("Error triggering audit export:", err);
+            setError("خطا در اجرای ارسال لاگ‌های ممیزی");
         } finally {
             setLoading(false);
         }
@@ -131,8 +178,10 @@ export default function SettingsPage() {
 
     const typeLabels: Record<string, string> = {
         "user_import": "دریافت کاربران (از شبکه پاسخ)",
+        "request_types_import": "دریافت انواع درخواست (از شبکه پاسخ)",
         "request_export": "ارسال درخواست‌ها (به شبکه پاسخ)",
         "result_import": "دریافت نتایج (از شبکه پاسخ)",
+        "audit_export": "ارسال لاگ‌های ممیزی (به شبکه پاسخ)",
     };
 
     return (
@@ -276,10 +325,16 @@ export default function SettingsPage() {
                                 </div>
                             )}
 
-                            <Button onClick={handleSaveConfig} disabled={saving} className="w-full mt-4">
-                                {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4 ml-2" />}
-                                ثبت تنظیمات
-                            </Button>
+                            <div className="flex gap-4 mt-4">
+                                <Button onClick={handleSaveConfig} disabled={saving} className="flex-1">
+                                    {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4 ml-2" />}
+                                    ثبت تنظیمات
+                                </Button>
+                                <Button onClick={handleTestConnection} disabled={loading || saving} variant="secondary" className="flex-1">
+                                    {loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <HardDrive className="mr-2 h-4 w-4 ml-2" />}
+                                    تست اتصال
+                                </Button>
+                            </div>
                         </div>
                     )}
                 </CardContent>
@@ -297,6 +352,39 @@ export default function SettingsPage() {
                         <Button variant="default" className="bg-green-600 hover:bg-green-700 text-white" onClick={handleTriggerAdminImport} disabled={loading}>
                             {loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <HardDrive className="mr-2 h-4 w-4 ml-2" />}
                             اجرای یکباره همگام‌سازی کاربران Response Network
+                        </Button>
+                    </CardContent>
+                </Card>
+            )}
+
+            {activeTab === "request_types_import" && (
+                <Card className="border-green-200 mt-6">
+                    <CardHeader className="bg-green-50 dark:bg-green-900/10 border-b border-green-200">
+                        <CardTitle className="text-green-800 dark:text-green-400">عملیات دستی ادمین</CardTitle>
+                    </CardHeader>
+                    <CardContent className="pt-6">
+                        <p className="text-sm text-gray-600 mb-4 items-center">
+                            شما میتوانید فرآیند دریافت و همگام‌سازی انواع درخواست را به صورت فوری آغاز کنید.
+                        </p>
+                        <Button variant="default" className="bg-green-600 hover:bg-green-700 text-white" onClick={handleTriggerRequestTypesImport} disabled={loading}>
+                            {loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <HardDrive className="mr-2 h-4 w-4 ml-2" />}
+                            اجرای یکباره همگام‌سازی انواع درخواست
+                        </Button>
+                    </CardContent>
+                </Card>
+            )}
+            {activeTab === "audit_export" && (
+                <Card className="border-green-200 mt-6">
+                    <CardHeader className="bg-green-50 dark:bg-green-900/10 border-b border-green-200">
+                        <CardTitle className="text-green-800 dark:text-green-400">عملیات دستی ادمین</CardTitle>
+                    </CardHeader>
+                    <CardContent className="pt-6">
+                        <p className="text-sm text-gray-600 mb-4 items-center">
+                            شما میتوانید فرآیند ارسال لاگ‌های ممیزی به شبکه پاسخ را به صورت فوری آغاز کنید.
+                        </p>
+                        <Button variant="default" className="bg-green-600 hover:bg-green-700 text-white" onClick={handleTriggerAuditExport} disabled={loading}>
+                            {loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <HardDrive className="mr-2 h-4 w-4 ml-2" />}
+                            اجرای یکباره ارسال لاگ‌های ممیزی
                         </Button>
                     </CardContent>
                 </Card>

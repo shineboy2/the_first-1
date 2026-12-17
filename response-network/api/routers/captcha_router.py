@@ -37,6 +37,8 @@ async def generate_captcha():
         redis_client.setex(f"captcha:{captcha_id}", 300, captcha_text)
     except Exception as e:
         raise HTTPException(status_code=500, detail="Failed to connect to Redis")
+    finally:
+        redis_client.close()
         
     return CaptchaResponse(
         captcha_id=captcha_id,
@@ -59,3 +61,5 @@ def verify_captcha(captcha_id: str, solution: str) -> bool:
         return False
     except Exception:
         return False
+    finally:
+        redis_client.close()

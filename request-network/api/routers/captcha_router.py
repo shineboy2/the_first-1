@@ -60,7 +60,12 @@ async def generate_captcha():
         pipe.setex(f"captcha_img:{captcha_id}", CAPTCHA_TTL, raw_bytes)
         pipe.execute()
     except Exception as e:
-        raise HTTPException(status_code=500, detail="Failed to connect to Redis")
+        import traceback
+        err = traceback.format_exc()
+        print(err)
+        raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        if 'rc' in locals(): rc.close()
 
     return CaptchaResponse(
         captcha_id=captcha_id,
@@ -87,8 +92,10 @@ async def get_captcha_image(captcha_id: str):
     try:
         rc = _get_redis()
         raw_bytes = rc.get(f"captcha_img:{captcha_id}")
-    except Exception:
-        raise HTTPException(status_code=500, detail="Failed to connect to Redis")
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        if 'rc' in locals(): rc.close()
 
     if not raw_bytes:
         raise HTTPException(status_code=404, detail="Captcha not found or expired")
@@ -116,3 +123,5 @@ def verify_captcha(captcha_id: str, solution: str) -> bool:
         return False
     except Exception:
         return False
+    finally:
+        if 'rc' in locals(): rc.close()

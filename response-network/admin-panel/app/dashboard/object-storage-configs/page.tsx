@@ -39,10 +39,12 @@ import { Loader2 } from "lucide-react";
 import adminApi, { ObjectStorageConfig } from "@/lib/services/admin-api";
 import { CreateObjectStorageConfigDialog } from "@/components/object-storage-configs/create-dialog";
 import { EditObjectStorageConfigDialog } from "@/components/object-storage-configs/edit-dialog";
+import { useToast } from "@/hooks/use-toast";
 
 export default function ObjectStorageConfigsPage() {
     const router = useRouter();
     const { user: currentUser, isLoading: authLoading } = useAuthStore();
+    const { toast } = useToast();
     const [configs, setConfigs] = useState<ObjectStorageConfig[]>([]);
     const [activeConfig, setActiveConfig] = useState<ObjectStorageConfig | null>(null);
     const [loading, setLoading] = useState(true);
@@ -83,7 +85,7 @@ export default function ObjectStorageConfigsPage() {
 
     const handleDelete = async (id: string, isActive: boolean) => {
         if (isActive) {
-            alert("نمیتوانید تنظیم فعال را حذف کنید. ابتدا آن را غیرفعال نمایید.");
+            toast({ title: "خطا", description: "نمیتوانید تنظیم فعال را حذف کنید. ابتدا آن را غیرفعال نمایید.", variant: "destructive" });
             return;
         }
 
@@ -91,10 +93,11 @@ export default function ObjectStorageConfigsPage() {
 
         try {
             await adminApi.objectStorageConfigService.deleteConfig(id);
+            toast({ title: "تنظیمات با موفقیت حذف شد", variant: "success" });
             fetchConfigs();
         } catch (err) {
             console.error("Error deleting config:", err);
-            setError("خطا در حذف تنظیمات Object Storage");
+            toast({ title: "خطا", description: "خطا در حذف تنظیمات Object Storage", variant: "destructive" });
         }
     };
 

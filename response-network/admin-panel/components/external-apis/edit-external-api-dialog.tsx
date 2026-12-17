@@ -18,6 +18,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { AlertCircle, Loader2 } from "lucide-react";
 import adminApi, { ExternalAPI } from "@/lib/services/admin-api";
+import { useToast } from "@/hooks/use-toast";
 
 interface EditExternalAPIDialogProps {
     open: boolean;
@@ -32,6 +33,7 @@ export function EditExternalAPIDialog({
     onSuccess,
     apiConfig
 }: EditExternalAPIDialogProps) {
+    const { toast } = useToast();
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
@@ -97,12 +99,15 @@ export function EditExternalAPIDialog({
             };
 
             await adminApi.externalApiService.updateExternalAPI(apiConfig.id, payload);
+            toast({ title: "API خارجی با موفقیت ویرایش شد", variant: "success" });
             onSuccess();
             onOpenChange(false);
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
         } catch (err: any) {
             console.error("Update external API error:", err);
-            setError(err.response?.data?.detail || err.message || "خطا در بروزرسانی API خارجی");
+            const msg = err.response?.data?.detail || err.message || "خطا در بروزرسانی API خارجی";
+            setError(msg);
+            toast({ title: "خطا در ویرایش API خارجی", description: msg, variant: "destructive" });
         } finally {
             setLoading(false);
         }
