@@ -17,7 +17,7 @@ from models.ftp_profile import FTPProfile
 router = APIRouter(tags=["admin-exports"])
 
 # Valid operation types
-VALID_OPERATION_TYPES = {"user_export", "request_types_export", "result_export", "request_import"}
+VALID_OPERATION_TYPES = {"user_export", "request_types_export", "result_export", "request_import", "audit_import"}
 
 # Map operation types to settings keys (must match what workers expect)
 OPERATION_TYPE_KEYS = {
@@ -25,6 +25,7 @@ OPERATION_TYPE_KEYS = {
     "request_types_export": "request_types_export_config",
     "result_export": "result_export_config",
     "request_import": "request_import_config",
+    "audit_import": "audit_import_config",
 }
 
 

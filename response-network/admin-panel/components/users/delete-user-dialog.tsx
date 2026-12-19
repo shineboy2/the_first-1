@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Loader2 } from "lucide-react";
 import { userService, type User } from "@/lib/services/admin-api";
+import { useToast } from "@/hooks/use-toast";
 
 interface DeleteUserDialogProps {
     open: boolean;
@@ -27,6 +28,7 @@ export function DeleteUserDialog({
     onSuccess,
     user,
 }: DeleteUserDialogProps) {
+    const { toast } = useToast();
     const [isLoading, setIsLoading] = useState(false);
 
     const handleDelete = async () => {
@@ -35,11 +37,13 @@ export function DeleteUserDialog({
         try {
             setIsLoading(true);
             await userService.deleteUser(user.id);
+            toast({ title: "کاربر با موفقیت حذف شد", variant: "success" });
             onSuccess();
             onOpenChange(false);
-        } catch (error) {
+        } catch (error: any) {
             console.error("Error deleting user:", error);
-            alert("خطا در حذف کاربر");
+            const msg = error.response?.data?.detail || "خطا در حذف کاربر";
+            toast({ title: "خطا در حذف کاربر", description: msg, variant: "destructive" });
         } finally {
             setIsLoading(false);
         }

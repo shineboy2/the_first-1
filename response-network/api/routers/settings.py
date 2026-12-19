@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
 from typing import Dict
 
-from api.auth.dependencies import verify_api_key
+from auth.dependencies import verify_api_key
 from workers.tasks.settings_exporter import export_settings_to_request_network
 
 router = APIRouter(prefix="/settings", tags=["settings"])

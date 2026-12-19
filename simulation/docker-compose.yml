@@ -124,6 +124,12 @@ services:
       - BACKEND_CORS_ORIGINS=["http://localhost:3001"]
     ports:
       - "${REQ_API_PORT:-8001}:8000"
+    volumes:
+      - ../request-network/api:/app
+      - ../request-network/entrypoint.sh:/app/entrypoint.sh
+      - ./data/req_shared_data:/app/shared_data
+      - ./data/req_exports:/app/exports
+      - ./data/req_imports:/app/imports
     networks:
       - req_net
     depends_on:
@@ -161,6 +167,8 @@ services:
       - FTP_PASSWORD=${FTP_PASSWORD}
       - FTP_USE_TLS=${FTP_USE_TLS}
     volumes:
+      - ../request-network/api:/app
+      - ../request-network/entrypoint.sh:/app/entrypoint.sh
       - ./data/req_shared_data:/app/shared_data
       - ./data/req_exports:/app/exports
       - ./data/req_imports:/app/imports
@@ -200,6 +208,8 @@ services:
       - FTP_PASSWORD=${FTP_PASSWORD}
       - FTP_USE_TLS=${FTP_USE_TLS}
     volumes:
+      - ../request-network/api:/app
+      - ../request-network/entrypoint.sh:/app/entrypoint.sh
       - ./data/req_shared_data:/app/shared_data
       - ./data/req_exports:/app/exports
       - ./data/req_imports:/app/imports
@@ -211,12 +221,9 @@ services:
     restart: always
 
   req-admin:
-    build:
-      context: ../request-network/admin-panel
-      dockerfile: Dockerfile
-      args:
-        - NEXT_PUBLIC_API_URL=http://localhost:${REQ_API_PORT:-8001}
+    image: node:20-slim
     container_name: sim-req-admin
+    working_dir: /app
     logging:
       driver: "json-file"
       options:
@@ -224,6 +231,9 @@ services:
         max-file: "3"
     environment:
       - NEXT_PUBLIC_API_URL=http://localhost:${REQ_API_PORT:-8001}
+    command: npm run dev
+    volumes:
+      - ../request-network/admin-panel:/app
     ports:
       - "${REQ_ADMIN_PORT:-3001}:3001"
     networks:
@@ -293,7 +303,7 @@ services:
       options:
         max-size: "15m"
         max-file: "3"
-    command: uvicorn main:app --host 0.0.0.0 --port 8000
+    command: uvicorn main:app --host 0.0.0.0 --port 8000 --reload
     environment:
       - PYTHONUNBUFFERED=1
       - RESPONSE_DB_HOST=resp-db
@@ -315,6 +325,7 @@ services:
     ports:
       - "${RESP_API_PORT:-8000}:8000"
     volumes:
+      - ../response-network/api:/app
       - ./data/resp_shared_data:/app/shared_data
       - ./data/resp_exports:/app/exports
       - ./data/resp_imports:/app/imports
@@ -356,6 +367,7 @@ services:
       - FTP_PASSWORD=${FTP_PASSWORD}
       - FTP_USE_TLS=${FTP_USE_TLS}
     volumes:
+      - ../response-network/api:/app
       - ./data/resp_shared_data:/app/shared_data
       - ./data/resp_exports:/app/exports
       - ./data/resp_imports:/app/imports
@@ -395,6 +407,7 @@ services:
       - FTP_PASSWORD=${FTP_PASSWORD}
       - FTP_USE_TLS=${FTP_USE_TLS}
     volumes:
+      - ../response-network/api:/app
       - ./data/resp_shared_data:/app/shared_data
       - ./data/resp_exports:/app/exports
       - ./data/resp_imports:/app/imports
@@ -406,12 +419,9 @@ services:
     restart: always
 
   resp-admin:
-    build:
-      context: ../response-network/admin-panel
-      dockerfile: Dockerfile
-      args:
-        - NEXT_PUBLIC_API_URL=http://localhost:${RESP_API_PORT:-8000}
+    image: node:20-slim
     container_name: sim-resp-admin
+    working_dir: /app
     logging:
       driver: "json-file"
       options:
@@ -419,6 +429,9 @@ services:
         max-file: "3"
     environment:
       - NEXT_PUBLIC_API_URL=http://localhost:${RESP_API_PORT:-8000}
+    command: npm run dev
+    volumes:
+      - ../response-network/admin-panel:/app
     ports:
       - "${RESP_ADMIN_PORT:-3000}:3000"
     networks:

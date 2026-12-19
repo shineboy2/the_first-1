@@ -18,12 +18,17 @@ class FaceRecognitionHandler(BaseExternalHandler):
         return "face_recognition"
     
     def validate_params(self, params: Dict[str, Any]) -> bool:
-        if "file_data" not in params and "base64Image" not in params:
-             raise ValueError("Image data (file_data or base64Image) is required")
+        logger.info(f"validate_params received keys: {list(params.keys())}")
+        if not any(k in params for k in ["file_data", "base64Image", "photo"]):
+             raise ValueError("Image data (file_data, base64Image, or photo) is required")
         return True
     
     def execute(self, request_data: Dict[str, Any], api_name: str = "face_recognition", api_config: ExternalAPI = None) -> Dict[str, Any]:
         """Execute the 5-step Face Recognition flow."""
+        keys_info = {k: (type(v).__name__, len(v) if isinstance(v, str) else None) for k, v in request_data.items()}
+        logger.info(f"execute received request_data info: {keys_info}")
+        if "photo" in request_data and isinstance(request_data["photo"], str):
+             logger.info(f"photo starts with: {request_data['photo'][:50]}...")
         # 1. Load config
         config = api_config or self.db.query(ExternalAPI).filter(ExternalAPI.name == api_name).first()
         if not config:
@@ -40,7 +45,7 @@ class FaceRecognitionHandler(BaseExternalHandler):
         ordering = auth.get("ordering", "-looks_like_confidence")
         
         # 2. Extract image bytes
-        image_b64 = request_data.get("file_data") or request_data.get("base64Image")
+        image_b64 = request_data.get("file_data") or request_data.get("base64Image") or request_data.get("photo")
         if not image_b64:
              raise ValueError("No image data found in request")
              
@@ -113,7 +118,7 @@ class FaceRecognitionHandler(BaseExternalHandler):
         credentials = f"{username}:{password}"
         basic_token = base64.b64encode(credentials.encode()).decode()
         
-        with httpx.Client(timeout=10.0) as client:
+        with httpx.Client(timeout=10.0, follow_redirects=True) as client:
             resp = client.post(
                 f"{base_url}/auth/login/",
                 headers={"Authorization": f"Basic {basic_token}"},
@@ -124,7 +129,7 @@ class FaceRecognitionHandler(BaseExternalHandler):
             
     def _detect(self, base_url: str, token: str, image_bytes: bytes) -> dict:
         """POST /detect/ multipart"""
-        with httpx.Client(timeout=30.0) as client:
+        with httpx.Client(timeout=30.0, follow_redirects=True) as client:
             resp = client.post(
                 f"{base_url}/detect/",
                 headers={"Authorization": f"Token {token}"},
@@ -136,7 +141,7 @@ class FaceRecognitionHandler(BaseExternalHandler):
             
     def _search_dossiers(self, base_url: str, token: str, detect_id: str, threshold: float, limit: int, ordering: str) -> list:
         """GET /dossiers/?looks_like=detection:{detect_id}"""
-        with httpx.Client(timeout=15.0) as client:
+        with httpx.Client(timeout=15.0, follow_redirects=True) as client:
             resp = client.get(
                 f"{base_url}/dossiers/",
                 headers={"Authorization": f"Token {token}"},
@@ -155,7 +160,7 @@ class FaceRecognitionHandler(BaseExternalHandler):
         if not face_ids:
             return []
             
-        with httpx.Client(timeout=15.0) as client:
+        with httpx.Client(timeout=15.0, follow_redirects=True) as client:
             resp = client.get(
                 f"{base_url}/objects/faces/",
                 headers={"Authorization": f"Token {token}"},
@@ -169,8 +174,13 @@ class FaceRecognitionHandler(BaseExternalHandler):
         if not url:
             return ""
             
+        logger.info(f"Downloading image from original URL: {url} | base_url: {base_url}")
         if url.startswith("http"):
             full_url = url
+            # Upgrade to https if base_url is https to prevent redirect stripping Authorization header
+            if base_url.startswith("https://") and full_url.startswith("http://"):
+                 full_url = "https://" + full_url[7:]
+                 logger.info(f"Upgraded URL to HTTPS: {full_url}")
         else:
             # Ensure proper joining
             if url.startswith("/"):
@@ -178,8 +188,10 @@ class FaceRecognitionHandler(BaseExternalHandler):
             else:
                  full_url = f"{base_url}/{url}"
         
+        logger.info(f"Final full_url for download: {full_url}")
+        
         try:
-            with httpx.Client(timeout=10.0) as client:
+            with httpx.Client(timeout=10.0, follow_redirects=True, verify=False) as client:
                 resp = client.get(
                     full_url,
                     headers={"Authorization": f"Token {token}"}
@@ -187,9 +199,13 @@ class FaceRecognitionHandler(BaseExternalHandler):
                 resp.raise_for_status()
                 b64 = base64.b64encode(resp.content).decode()
                 content_type = resp.headers.get("content-type", "image/jpeg")
+                logger.info(f"Successfully downloaded {full_url}, b64 length: {len(b64)}")
                 return f"data:{content_type};base64,{b64}"
+        except httpx.HTTPStatusError as e:
+            logger.warning(f"HTTPStatusError downloading image {full_url}: {e.response.status_code} | headers: {e.response.headers}")
+            return ""
         except Exception as e:
-            logger.warning(f"Failed to download image {full_url}: {e}")
+            logger.warning(f"Failed to download image {full_url}: {type(e).__name__} - {str(e)}")
             return ""
             
     def _build_result(self, base_url, token, detect_id, score, dossiers, face_objects):
@@ -203,6 +219,7 @@ class FaceRecognitionHandler(BaseExternalHandler):
             face_obj = face_map.get(matched_id, {})
             
             # Download both images
+            logger.info(f"Processing dossier {dossier.get('id')}, face_id: {matched_id}")
             source_b64 = ""
             thumb_b64 = ""
             if face_obj.get("source_photo"):
@@ -211,6 +228,8 @@ class FaceRecognitionHandler(BaseExternalHandler):
             if face_obj.get("thumbnail"):
                 thumb_b64 = self._download_image_as_base64(
                     base_url, token, face_obj["thumbnail"])
+            
+            logger.info(f"Dossier {dossier.get('id')} -> source_b64 len: {len(source_b64)}, thumb_b64 len: {len(thumb_b64)}")
             
             similar_faces.append({
                 "dossier_id": dossier.get("id"),

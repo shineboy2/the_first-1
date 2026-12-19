@@ -18,6 +18,7 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { useTheme } from "next-themes";
 import { Loader2, CheckCircle2, Save } from "lucide-react";
+import { useToast } from "@/hooks/use-toast";
 
 interface SettingsState {
   autoRefresh: boolean;
@@ -41,6 +42,7 @@ export default function SettingsPage() {
     saved: false,
   });
   const [mounted, setMounted] = useState(false);
+  const { toast } = useToast();
 
   useEffect(() => {
     setMounted(true);
@@ -88,6 +90,7 @@ export default function SettingsPage() {
       // Update theme
       setTheme(state.theme);
       setState((prev) => ({ ...prev, loading: false, saved: true }));
+      toast({ title: "موفقیت", description: "تنظیمات با موفقیت ذخیره شد", variant: "success" });
       // Reset saved message after 3 seconds
       setTimeout(() => {
         setState((prev) => ({ ...prev, saved: false }));
@@ -95,6 +98,7 @@ export default function SettingsPage() {
     } catch (error) {
       console.error("Error saving settings:", error);
       setState((prev) => ({ ...prev, loading: false }));
+      toast({ title: "خطا", description: "خطا در ذخیره تنظیمات", variant: "destructive" });
     }
   };
 
@@ -127,19 +131,6 @@ export default function SettingsPage() {
 
       {/* Main Content */}
       <div className="mx-auto max-w-2xl px-4 py-8 sm:px-6 lg:px-8">
-        {/* Success Message */}
-        {state.saved && (
-          <Alert className="mb-6 bg-green-50 dark:bg-green-900 border-green-200 dark:border-green-800">
-            <CheckCircle2 className="h-4 w-4 text-green-600" />
-            <AlertTitle className="text-green-900 dark:text-green-200">
-              موفقیت
-            </AlertTitle>
-            <AlertDescription className="text-green-800 dark:text-green-300">
-              تنظیمات با موفقیت ذخیره شد
-            </AlertDescription>
-          </Alert>
-        )}
-
         {/* Display Settings */}
         <Card className="mb-6">
           <CardHeader>

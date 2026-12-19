@@ -346,6 +346,7 @@ export default function UsersPage() {
                       <TableHead className="text-right">نام کامل</TableHead>
                       <TableHead className="text-center">وضعیت</TableHead>
                       <TableHead className="text-center">نقش</TableHead>
+                      <TableHead className="text-center">اولویت</TableHead>
                       <TableHead className="text-center">تاریخ عضویت</TableHead>
                       <TableHead className="text-center">عملیات</TableHead>
                     </TableRow>
@@ -384,6 +385,11 @@ export default function UsersPage() {
                               }
                             >
                               {user.profile_type === "admin" ? "ادمین" : "کاربر"}
+                            </Badge>
+                          </TableCell>
+                          <TableCell className="text-center">
+                            <Badge variant="outline" className="font-mono font-bold text-xs">
+                              Priority {user.priority ?? 5}
                             </Badge>
                           </TableCell>
                           <TableCell className="text-center" dir="ltr">

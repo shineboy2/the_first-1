@@ -43,7 +43,7 @@ def export_audit_logs(self):
     db = next(get_db_sync())
     try:
         # 0. Fetch Dynamic Settings
-        config_setting = db.query(SettingsModel).filter(SettingsModel.key == "export_config").first()
+        config_setting = db.query(SettingsModel).filter(SettingsModel.key == "audit_export_config").first()
             
         if not config_setting or not config_setting.value:
             logger.info("Skipping audit logs export: configuration missing.")

@@ -23,8 +23,8 @@ OPERATION_TYPES = {
     "request_types_import": "request_types_import_config",  # Request Network imports request types from Response
     "request_export": "request_export_config",  # Request Network exports requests to Response
     "result_import": "result_import_config",  # Request Network imports results from Response
+    "audit_export": "audit_export_config",  # Request Network exports audit logs to Response
 }
-
 
 @router.post("/config")
 async def update_import_config(
@@ -227,6 +227,9 @@ async def test_operation(
         elif operation_type == "request_types_import":
             from workers.tasks.request_types_importer import import_request_types_from_response_network
             task = import_request_types_from_response_network.delay()
+        elif operation_type == "audit_export":
+            from workers.tasks.export_audit_logs import export_audit_logs
+            task = export_audit_logs.delay()
         else:
             return {"success": False, "message": "Unknown operation type"}
         

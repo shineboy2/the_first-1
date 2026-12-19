@@ -4,6 +4,9 @@ from typing import Any, Dict, Optional
 from pathlib import Path
 import ftplib
 import tempfile
+import logging
+
+logger = logging.getLogger(__name__)
 
 from .base import StorageHandler
 
@@ -27,6 +30,7 @@ class FTPStorageHandler(StorageHandler):
         else:
             ftp = ftplib.FTP()
             
+        logger.info(f"Attempting FTP connection to {self.host}:{self.port}")
         ftp.connect(self.host, self.port)
         ftp.login(self.username, self.password)
         

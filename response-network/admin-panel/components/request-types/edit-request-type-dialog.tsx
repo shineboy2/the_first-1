@@ -37,6 +37,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { requestService } from "@/lib/services/admin-api";
 import type { RequestType } from "@/lib/services/admin-api";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { useToast } from "@/hooks/use-toast";
 
 const formSchema = z.object({
     name: z.string().min(3, "نام باید حداقل ۳ کاراکتر باشد"),
@@ -64,6 +65,7 @@ export function EditRequestTypeDialog({
     onSuccess,
     requestType,
 }: EditRequestTypeDialogProps) {
+    const { toast } = useToast();
     const [error, setError] = useState<string | null>(null);
     const [externalApis, setExternalApis] = useState<any[]>([]);
     const [loadingApis, setLoadingApis] = useState(false);
@@ -158,14 +160,15 @@ export function EditRequestTypeDialog({
         try {
             setError(null);
             await requestService.updateRequestType(requestType.id, data);
+            toast({ title: "نوع درخواست با موفقیت ویرایش شد", variant: "success" });
             onSuccess();
             onOpenChange(false);
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
         } catch (err: any) {
             console.error("Error updating request type:", err);
-            setError(
-                err.response?.data?.detail || "خطا در ویرایش نوع درخواست. لطفاً مجدداً تلاش کنید."
-            );
+            const msg = err.response?.data?.detail || "خطا در ویرایش نوع درخواست. لطفاً مجدداً تلاش کنید.";
+            setError(msg);
+            toast({ title: "خطا در ویرایش نوع درخواست", description: msg, variant: "destructive" });
         }
     };
 

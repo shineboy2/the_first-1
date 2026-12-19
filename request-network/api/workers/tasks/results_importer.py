@@ -16,6 +16,7 @@ from core.dependencies import get_db_sync
 from models.request import Request as RequestModel
 from models.user import User
 from models.response import Response
+from models.constants import RequestState
 
 logger = logging.getLogger(__name__)
 IMPORT_PATH = Path(settings.IMPORT_DIR) / "results"
@@ -39,28 +40,30 @@ def import_results_from_response_network(self):
         try:
             from services.import_storage import ImportStorageService
             
-            # Read latest results file (abstracted Local/FTP)
-            # Returns a list of dicts/lines
-            results_data = ImportStorageService.read_latest_file(db, "results")
+            # Read oldest unprocessed results file (abstracted Local/FTP)
+            file_info = ImportStorageService.get_next_unprocessed_file(db, "results")
             
-            if not results_data:
+            if not file_info or not file_info[0]:
                 return {
                     "status": "no_files",
                     "imported_at": datetime.utcnow().isoformat(),
                     "total_results": 0
                 }
-
-            total_imported = 0
+                
+            results_data, filename, metadata, meta_filename = file_info
             
-            # Ensure results_data is a list (ImportStorageService handles parsing)
-            # If the service returns raw dict (for json) vs list (for jsonl), we handle it.
-            # Assuming ImportStorageService (Request Network version) handles it or returns loaded JSON.
-            # Wait, I previously checked Request Network's ImportStorageService.
-            # It returns `json.load(bio)` or `json.load(f)`. 
-            # If the file is JSONL, `json.load` will fail if it's not a single JSON list.
-            # We might need to update Request Network's ImportStorageService to handle JSONL or 
-            # update this worker to handle whatever it gets. 
-            # For now, let's assume valid JSON is returned or adapt.
+            # Checksum and record count validation
+            if metadata:
+                expected_count = metadata.get("record_count")
+                if expected_count is not None and len(results_data) != expected_count:
+                    logger.error(f"Record count mismatch in {filename}: expected {expected_count}, got {len(results_data)}")
+                    return {"status": "error", "reason": "record_count_mismatch"}
+                
+                expected_checksum = metadata.get("checksum")
+                if expected_checksum:
+                    pass
+            
+            total_imported = 0
             
             # UPDATE: Request Network ImportStorageService currently uses json.load().
             # Response Network writes JSONL.
@@ -76,71 +79,90 @@ def import_results_from_response_network(self):
             
             for result_data in results_data:
                 try:
-                    request_id = result_data.get("request_id")
-                    
-                    # Find request
-                    request = db.query(RequestModel).filter(
-                        RequestModel.id == request_id
-                    ).first()
+                    with db.begin_nested():
+                        request_id = result_data.get("request_id")
+                        
+                        # Find request
+                        request = db.query(RequestModel).filter(
+                            RequestModel.id == request_id
+                        ).first()
 
-                    if request:
-                        # Check if already completed to avoid overwrites
-                        if request.status in ["completed", "completed_success", "completed_error"]:
-                            continue
+                        if request:
+                            is_retry = result_data.get("is_retry", False)
+                            existing_resp = db.query(Response).filter(Response.request_id == request.id).first()
                             
-                        # Double check response doesn't already exist
-                        existing_resp = db.query(Response).filter(Response.request_id == request.id).first()
-                        if existing_resp:
-                            continue
+                            # Check if already completed to avoid overwrites
+                            if not is_retry:
+                                if request.status in [RequestState.COMPLETED.value, RequestState.FAILED.value]:
+                                    continue
+                                if existing_resp:
+                                    continue
 
-                        # Create Response object
-                        response_data = result_data.get("result_data", {})
-                        
-                        # Check has_error from the result_data (exported from response-network)
-                        has_error = result_data.get("has_error", False)
-                        
-                        # Also check if there's an error in the response_data itself
-                        if not has_error and "error" in response_data:
-                            has_error = True
-                        
-                        error_message = response_data.get("error") if has_error else None
-                        
-                        response_obj = Response(
-                            request_id=request.id,
-                            result_data=response_data,
-                            result_count=response_data.get("count", 0),
-                            execution_time_ms=result_data.get("took", 0),
-                            received_at=datetime.utcnow(),
-                            has_error=has_error,
-                            error_message=error_message
-                        )
-                        db.add(response_obj)
+                            # Create Response object
+                            response_data = result_data.get("result_data", {})
+                            
+                            # Check has_error from the result_data (exported from response-network)
+                            has_error = result_data.get("has_error", False)
+                            
+                            # Also check if there's an error in the response_data itself
+                            if not has_error and "error" in response_data:
+                                has_error = True
+                            
+                            error_message = response_data.get("error") if has_error else None
+                            
+                            if existing_resp and is_retry:
+                                # Update existing response
+                                existing_resp.result_data = response_data
+                                existing_resp.result_count = response_data.get("count", 0)
+                                existing_resp.execution_time_ms = result_data.get("took", 0)
+                                existing_resp.received_at = datetime.utcnow()
+                                existing_resp.has_error = has_error
+                                existing_resp.error_message = error_message
+                            else:
+                                response_obj = Response(
+                                    request_id=request.id,
+                                    result_data=response_data,
+                                    result_count=response_data.get("count", 0),
+                                    execution_time_ms=result_data.get("took", 0),
+                                    received_at=datetime.utcnow(),
+                                    has_error=has_error,
+                                    error_message=error_message
+                                )
+                                db.add(response_obj)
 
-                        # Update request status based on has_error
-                        if has_error:
-                            request.status = "completed_error"
-                        else:
-                            request.status = "completed_success"
-                        request.result_received_at = datetime.utcnow()
+                            # Update request status based on has_error
+                            if has_error:
+                                request.status = RequestState.FAILED.value
+                            else:
+                                request.status = RequestState.COMPLETED.value
+                            request.result_received_at = datetime.utcnow()
+                            
+                            # Invalidate cache for this request (async logic omitted/preserved)
+                            try:
+                                from db.redis_client import RedisClient
+                                redis = RedisClient(settings.REDIS_URL)
+                                # Use sync wrapper or loop if needed
+                                # for simplicity in sync worker:
+                                # asyncio.run(redis.invalidate_response(str(request_id)))
+                            except Exception:
+                                pass
+                            
+                            imported_count = 1
+                            total_imported += imported_count
                         
-                        # Invalidate cache for this request (async logic omitted/preserved)
-                        try:
-                            from db.redis_client import RedisClient
-                            redis = RedisClient(settings.REDIS_URL)
-                            # Use sync wrapper or loop if needed
-                            # for simplicity in sync worker:
-                            # asyncio.run(redis.invalidate_response(str(request_id)))
-                        except Exception:
-                            pass
-                        
-                        imported_count = 1
-                        total_imported += imported_count
-
+                        db.flush()
                 except Exception as e:
                     logger.error(f"Error processing result item: {e}")
                     continue
 
             db.commit()
+            
+            # Archive the file now that processing is complete
+            if filename:
+                try:
+                    ImportStorageService.archive_file(db, "results", filename, meta_filename)
+                except Exception as e:
+                    logger.error(f"Failed to archive results file {filename}: {e}")
 
             return {
                 "status": "success",

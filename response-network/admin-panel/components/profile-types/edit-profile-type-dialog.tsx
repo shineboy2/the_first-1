@@ -30,6 +30,7 @@ import { profileTypeService } from "@/lib/services/admin-api";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Checkbox } from "@/components/ui/checkbox";
 import adminApi, { ExternalAPI, ProfileType } from "@/lib/services/admin-api";
+import { useToast } from "@/hooks/use-toast";
 
 const formSchema = z.object({
     name: z
@@ -60,16 +61,15 @@ export function EditProfileTypeDialog({
     onSuccess,
     profileType,
 }: EditProfileTypeDialogProps) {
+    const { toast } = useToast();
     const [error, setError] = useState<string | null>(null);
     const [externalApis, setExternalApis] = useState<ExternalAPI[]>([]);
 
-    import("react").then((React) => {
-        React.useEffect(() => {
-            if (open) {
-                adminApi.externalApiService.getExternalAPIs().then(setExternalApis).catch(console.error);
-            }
-        }, [open]);
-    });
+    useEffect(() => {
+        if (open) {
+            adminApi.externalApiService.getExternalAPIs().then(setExternalApis).catch(console.error);
+        }
+    }, [open]);
 
     const form = useForm<EditProfileTypeFormData>({
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -124,14 +124,15 @@ export function EditProfileTypeDialog({
             // If it's a built-in type, we can't change the name, so we use the original name
             // Actually the API endpoint uses the original name in the URL to identify the resource
             await profileTypeService.updateProfileType(profileType.name, data);
+            toast({ title: "پروفایل با موفقیت ویرایش شد", variant: "success" });
             onSuccess();
             onOpenChange(false);
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
         } catch (err: any) {
             console.error("Error updating profile type:", err);
-            setError(
-                err.response?.data?.detail || "خطا در ویرایش نوع پروفایل. لطفاً مجدداً تلاش کنید."
-            );
+            const msg = err.response?.data?.detail || "خطا در ویرایش نوع پروفایل. لطفاً مجدداً تلاش کنید.";
+            setError(msg);
+            toast({ title: "خطا در ویرایش پروفایل", description: msg, variant: "destructive" });
         }
     };
 

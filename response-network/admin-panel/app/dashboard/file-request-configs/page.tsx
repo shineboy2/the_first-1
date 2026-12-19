@@ -30,6 +30,7 @@ import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Switch } from "@/components/ui/switch";
 import { Loader2 } from "lucide-react";
+import { useToast } from "@/hooks/use-toast";
 
 import adminApi, {
     FileRequestConfig, FileRequestConfigCreate, FTPProfile,
@@ -45,10 +46,12 @@ export default function FileRequestConfigsPage() {
     const [searchTerm, setSearchTerm] = useState("");
     const [dialogOpen, setDialogOpen] = useState(false);
     const [editingConfig, setEditingConfig] = useState<FileRequestConfig | null>(null);
+    const [dialogError, setDialogError] = useState<string | null>(null);
     const [testDialogOpen, setTestDialogOpen] = useState(false);
     const [testJson, setTestJson] = useState("{}");
     const [testParserConfig, setTestParserConfig] = useState("{}");
     const [testResult, setTestResult] = useState<any>(null);
+    const { toast } = useToast();
 
     // Form state
     const [form, setForm] = useState<FileRequestConfigCreate>({
@@ -115,6 +118,7 @@ export default function FileRequestConfigsPage() {
         });
         setContentTemplateText("");
         setParserConfigText("");
+        setDialogError(null);
         setDialogOpen(true);
     };
 
@@ -137,11 +141,12 @@ export default function FileRequestConfigsPage() {
             is_active: config.is_active,
         });
         setContentTemplateText(
-            config.content_template ? JSON.stringify(config.content_template, null, 2) : ""
+            config.content_template ? (typeof config.content_template === 'string' ? config.content_template : JSON.stringify(config.content_template, null, 2)) : ""
         );
         setParserConfigText(
-            config.response_parser_config ? JSON.stringify(config.response_parser_config, null, 2) : ""
+            config.response_parser_config ? (typeof config.response_parser_config === 'string' ? config.response_parser_config : JSON.stringify(config.response_parser_config, null, 2)) : ""
         );
+        setDialogError(null);
         setDialogOpen(true);
     };
 
@@ -149,30 +154,45 @@ export default function FileRequestConfigsPage() {
         try {
             const saveData: any = { ...form };
 
-            // Parse JSON fields
             if (contentTemplateText.trim()) {
-                saveData.content_template = JSON.parse(contentTemplateText);
+                try {
+                    saveData.content_template = JSON.parse(contentTemplateText);
+                } catch (e) {
+                    if (form.content_format === "json") {
+                        throw new SyntaxError("فرمت JSON برای محتوای درخواست نادرست است.");
+                    } else {
+                        saveData.content_template = contentTemplateText;
+                    }
+                }
             } else {
                 saveData.content_template = null;
             }
             if (parserConfigText.trim()) {
-                saveData.response_parser_config = JSON.parse(parserConfigText);
+                try {
+                    saveData.response_parser_config = JSON.parse(parserConfigText);
+                } catch (e) {
+                    throw new SyntaxError("فرمت JSON برای تنظیمات پارسر پاسخ نادرست است.");
+                }
             } else {
                 saveData.response_parser_config = null;
             }
 
             if (editingConfig) {
                 await adminApi.fileRequestConfigService.updateConfig(editingConfig.id, saveData);
+                toast({ title: "پیکربندی با موفقیت ویرایش شد", variant: "success" });
             } else {
                 await adminApi.fileRequestConfigService.createConfig(saveData);
+                toast({ title: "پیکربندی با موفقیت ایجاد شد", variant: "success" });
             }
             setDialogOpen(false);
             fetchConfigs();
         } catch (err: any) {
             if (err instanceof SyntaxError) {
-                setError("فرمت JSON نادرست است. لطفاً بررسی کنید.");
+                setDialogError(err.message || "فرمت JSON نادرست است. لطفاً بررسی کنید.");
             } else {
-                setError(err?.response?.data?.detail || "خطا در ذخیره پیکربندی");
+                const msg = err?.response?.data?.detail || "خطا در ذخیره پیکربندی";
+                setDialogError(msg);
+                toast({ title: "خطا در ذخیره پیکربندی", description: msg, variant: "destructive" });
             }
         }
     };
@@ -181,9 +201,12 @@ export default function FileRequestConfigsPage() {
         if (!confirm("آیا از حذف این پیکربندی اطمینان دارید؟")) return;
         try {
             await adminApi.fileRequestConfigService.deleteConfig(id);
+            toast({ title: "پیکربندی با موفقیت حذف شد", variant: "success" });
             fetchConfigs();
-        } catch (err) {
-            setError("خطا در حذف پیکربندی");
+        } catch (err: any) {
+            const msg = err?.response?.data?.detail || "خطا در حذف پیکربندی";
+            setError(msg);
+            toast({ title: "خطا در حذف پیکربندی", description: msg, variant: "destructive" });
         }
     };
 
@@ -196,11 +219,18 @@ export default function FileRequestConfigsPage() {
                 parser_config: parserConfig,
             });
             setTestResult(result);
+            if (result.success) {
+                toast({ title: "تست موفق", description: "پارس با موفقیت انجام شد", variant: "success" });
+            } else {
+                toast({ title: "تست ناموفق", description: result.error || "خطا در پارس", variant: "destructive" });
+            }
         } catch (err: any) {
             if (err instanceof SyntaxError) {
                 setTestResult({ success: false, error: "فرمت JSON نادرست" });
             } else {
-                setTestResult({ success: false, error: err?.response?.data?.detail || "خطای سرور" });
+                const msg = err?.response?.data?.detail || "خطای سرور";
+                setTestResult({ success: false, error: msg });
+                toast({ title: "خطا در تست", description: msg, variant: "destructive" });
             }
         }
     };
@@ -433,6 +463,14 @@ export default function FileRequestConfigsPage() {
                         </DialogDescription>
                     </DialogHeader>
 
+                    {dialogError && (
+                        <Alert variant="destructive" className="mt-2">
+                            <AlertCircle className="h-4 w-4" />
+                            <AlertTitle>خطا</AlertTitle>
+                            <AlertDescription>{dialogError}</AlertDescription>
+                        </Alert>
+                    )}
+
                     <div className="space-y-6 py-4">
                         {/* Basic info */}
                         <div className="grid grid-cols-2 gap-4">
@@ -513,7 +551,13 @@ export default function FileRequestConfigsPage() {
                             <Textarea
                                 value={contentTemplateText}
                                 onChange={(e) => setContentTemplateText(e.target.value)}
-                                placeholder='{"national_code": "{{national_code}}", "date": "{{date}}"}'
+                                placeholder={
+                                    form.content_format === "csv"
+                                        ? '{"headers": ["col1", "col2"], "row_template": "{{field1}},{{field2}}"}'
+                                        : form.content_format === "text" || form.content_format === "custom_template"
+                                            ? '{"template": "Hello {{name}}\\nField: {{field1}}"}'
+                                            : '{"national_code": "{{national_code}}", "date": "{{date}}"}'
+                                }
                                 className="font-mono text-sm" dir="ltr" rows={4}
                             />
                         </div>

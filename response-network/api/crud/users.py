@@ -6,9 +6,10 @@ from datetime import datetime, timedelta
 
 from models.user import User
 from models.request import Request
-from models.profile_type import ProfileType
+from models.profile_type_config import ProfileTypeConfig
 from models.pydantic_schemas import UserCreate, UserUpdate, UserStats
 from core.security import get_password_hash
+from fastapi import HTTPException, status
 
 async def get_users_with_stats(
     db: AsyncSession,
@@ -123,6 +124,17 @@ async def create_user(db: AsyncSession, user_in: UserCreate) -> User:
     """Create a new user."""
     # Convert UserCreate to dict, excluding password
     user_data = user_in.model_dump(exclude={'password'})
+    
+    # Validate profile_type if provided
+    if 'profile_type' in user_data and user_data['profile_type']:
+        result = await db.execute(select(ProfileTypeConfig).where(ProfileTypeConfig.name == user_data['profile_type']))
+        profile = result.scalar_one_or_none()
+        if not profile:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Profile type '{user_data['profile_type']}' does not exist"
+            )
+            
     # Add hashed password
     user_data['hashed_password'] = get_password_hash(user_in.password)
     # Create user instance
@@ -138,10 +150,13 @@ async def update_user(db: AsyncSession, user: User, user_in: UserUpdate) -> User
     
     # Validate profile_type if being updated
     if 'profile_type' in update_data and update_data['profile_type']:
-        result = await db.execute(select(ProfileType).where(ProfileType.name == update_data['profile_type']))
+        result = await db.execute(select(ProfileTypeConfig).where(ProfileTypeConfig.name == update_data['profile_type']))
         profile = result.scalar_one_or_none()
         if not profile:
-            raise ValueError(f"Profile type '{update_data['profile_type']}' does not exist")
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Profile type '{update_data['profile_type']}' does not exist"
+            )
     
     if update_data.get("password"):
         update_data["hashed_password"] = get_password_hash(update_data.pop("password"))
@@ -154,12 +169,13 @@ async def update_user(db: AsyncSession, user: User, user_in: UserUpdate) -> User
     await db.refresh(user)
     return user
 
-async def delete_user(db: Session, user_id: int) -> None:
+async def delete_user(db: AsyncSession, user_id: str) -> None:
     """Delete a user."""
-    user = db.query(User).filter(User.id == user_id).first()
+    result = await db.execute(select(User).filter(User.id == user_id))
+    user = result.scalar_one_or_none()
     if user:
-        db.delete(user)
-        db.commit()
+        await db.delete(user)
+        await db.commit()
 
 async def update_user_active_status(db: AsyncSession, user_id: str, is_active: bool) -> None:
     """Update user active status."""
@@ -169,15 +185,16 @@ async def update_user_active_status(db: AsyncSession, user_id: str, is_active: b
     if user:
         user.is_active = is_active
         await db.commit()
-    db.commit()
 
-async def get_user(db: Session, user_id: int) -> Optional[User]:
+async def get_user(db: AsyncSession, user_id: str) -> Optional[User]:
     """Get user by ID."""
-    return db.query(User).filter(User.id == user_id).first()
+    result = await db.execute(select(User).filter(User.id == user_id))
+    return result.scalar_one_or_none()
 
-async def get_user_by_email(db: Session, email: str) -> Optional[User]:
+async def get_user_by_email(db: AsyncSession, email: str) -> Optional[User]:
     """Get user by email."""
-    return db.query(User).filter(User.email == email).first()
+    result = await db.execute(select(User).filter(User.email == email))
+    return result.scalar_one_or_none()
 
 async def get_user_by_username(db: AsyncSession, username: str) -> Optional[User]:
     """Get user by username."""

@@ -66,8 +66,16 @@ def setup_redbeat_tasks(sender, **kwargs):
     
     for name, task, interval in tasks:
         try:
-            entry = RedBeatSchedulerEntry(name, task, interval, app=sender.app)
-            entry.save()
-            print(f"RedBeat: Seeded task {name} with interval {interval}s")
+            # Check if task already exists to avoid overwriting admin settings
+            key_prefix = sender.app.conf.get('redbeat_key_prefix', 'redbeat:')
+            key = f"{key_prefix}{name}"
+            
+            try:
+                RedBeatSchedulerEntry.from_key(key, app=sender.app)
+                print(f"RedBeat: Task {name} already exists. Skipping seed to preserve custom interval.")
+            except KeyError:
+                entry = RedBeatSchedulerEntry(name, task, interval, app=sender.app)
+                entry.save()
+                print(f"RedBeat: Seeded task {name} with interval {interval}s")
         except Exception as e:
             print(f"RedBeat Error: Failed to seed task {name}: {e}")

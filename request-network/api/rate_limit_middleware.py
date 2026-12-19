@@ -71,7 +71,10 @@ class RateLimitGracePeriodMiddleware(BaseHTTPMiddleware):
                 if not enterprise_user:
                     return await call_next(request)
                 
-                profile = enterprise_user.profile_type
+                if getattr(enterprise_user, 'role', '') == 'admin':
+                    profile = 'admin'
+                else:
+                    profile = enterprise_user.profile_type
 
                 # SubUser Logic
                 if sub_user_id:

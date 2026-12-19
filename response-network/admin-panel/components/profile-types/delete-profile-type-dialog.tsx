@@ -16,6 +16,7 @@ import {
 import { profileTypeService } from "@/lib/services/admin-api";
 import type { ProfileType } from "@/lib/services/admin-api";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { useToast } from "@/hooks/use-toast";
 
 interface DeleteProfileTypeDialogProps {
     open: boolean;
@@ -30,6 +31,7 @@ export function DeleteProfileTypeDialog({
     onSuccess,
     profileType,
 }: DeleteProfileTypeDialogProps) {
+    const { toast } = useToast();
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
@@ -40,14 +42,15 @@ export function DeleteProfileTypeDialog({
             setLoading(true);
             setError(null);
             await profileTypeService.deleteProfileType(profileType.name);
+            toast({ title: "پروفایل با موفقیت حذف شد", variant: "success" });
             onSuccess();
             onOpenChange(false);
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
         } catch (err: any) {
             console.error("Error deleting profile type:", err);
-            setError(
-                err.response?.data?.detail || "خطا در حذف نوع پروفایل. لطفاً مجدداً تلاش کنید."
-            );
+            const msg = err.response?.data?.detail || "خطا در حذف نوع پروفایل. لطفاً مجدداً تلاش کنید.";
+            setError(msg);
+            toast({ title: "خطا در حذف پروفایل", description: msg, variant: "destructive" });
         } finally {
             setLoading(false);
         }

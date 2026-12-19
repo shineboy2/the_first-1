@@ -42,6 +42,7 @@ try:
     from models.audit_log import AuditLog  # noqa
 except ImportError:
     pass
+from models.subuser import SubUser # noqa
 
 def get_database_url():
     """Construct the database URL from environment variables."""

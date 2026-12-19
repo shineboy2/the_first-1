@@ -20,3 +20,4 @@ class AuditLog(Base, TimestampMixin):
     request_data: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     response_status: Mapped[int | None] = mapped_column(Integer, nullable=True)
     meta: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    network: Mapped[str] = mapped_column(String(20), nullable=False, default="response", server_default="response")

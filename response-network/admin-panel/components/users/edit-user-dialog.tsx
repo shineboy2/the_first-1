@@ -34,15 +34,19 @@ import { Switch } from "@/components/ui/switch";
 import { Loader2 } from "lucide-react";
 import { userService, profileTypeService } from "@/lib/services/admin-api";
 import type { User, ProfileType } from "@/lib/services/admin-api";
+import { useToast } from "@/hooks/use-toast";
 
 const editUserSchema = z.object({
     email: z.string().email("ایمیل معتبر وارد کنید").optional(),
     full_name: z.string().min(1, "نام کامل الزامی است").optional(),
     profile_type: z.string().min(1, "نوع پروفایل الزامی است").optional(),
-    daily_request_limit: z.number().min(1).optional(),
-    monthly_request_limit: z.number().min(1).optional(),
+    priority: z.coerce.number().min(1, "حداقل اولویت ۱ است").max(10, "حداکثر اولویت ۱۰ است").optional(),
+    daily_request_limit: z.number().min(1).default(1000),
+    monthly_request_limit: z.number().min(1).default(10000),
+    rate_limit_per_minute: z.number().min(1).default(10),
+    rate_limit_per_hour: z.number().min(1).default(100),
     is_active: z.boolean().optional(),
-    force_password_change: z.boolean().optional(),
+    force_password_change: z.boolean().default(false),
     allowed_ips_str: z.string().optional(),
 });
 
@@ -61,6 +65,7 @@ export function EditUserDialog({
     onSuccess,
     user,
 }: EditUserDialogProps) {
+    const { toast } = useToast();
     const [isLoading, setIsLoading] = useState(false);
     const [profileTypes, setProfileTypes] = useState<ProfileType[]>([]);
     const [loadingProfileTypes, setLoadingProfileTypes] = useState(false);
@@ -71,8 +76,11 @@ export function EditUserDialog({
             email: "",
             full_name: "",
             profile_type: "user",
+            priority: 5,
             daily_request_limit: 1000,
             monthly_request_limit: 10000,
+            rate_limit_per_minute: 10,
+            rate_limit_per_hour: 100,
             is_active: true,
             force_password_change: false,
             allowed_ips_str: "",
@@ -105,9 +113,15 @@ export function EditUserDialog({
                 full_name: (user as any).full_name || "",
                 profile_type: (user.profile_type || user.role || "user"),
                 // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                priority: (user as any).priority ?? 5,
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any
                 daily_request_limit: (user as any).daily_request_limit || 1000,
                 // eslint-disable-next-line @typescript-eslint/no-explicit-any
                 monthly_request_limit: (user as any).monthly_request_limit || 10000,
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                rate_limit_per_minute: (user as any).rate_limit_per_minute || 10,
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                rate_limit_per_hour: (user as any).rate_limit_per_hour || 100,
                 is_active: user.is_active,
                 force_password_change: user.force_password_change || false,
                 allowed_ips_str: (user.allowed_ips || []).join(", "),
@@ -122,6 +136,7 @@ export function EditUserDialog({
             setIsLoading(true);
             const submitData = {
                 ...data,
+                priority: data.priority ?? 5,
                 allowed_ips: data.allowed_ips_str ? data.allowed_ips_str.split(",").map(ip => ip.trim()).filter(Boolean) : []
             };
             // Remove the helper string field before sending
@@ -129,14 +144,17 @@ export function EditUserDialog({
             delete submitData.allowed_ips_str;
 
             await userService.updateUser(user.id, submitData);
+            toast({ title: "کاربر با موفقیت ویرایش شد", variant: "success" });
             onSuccess();
             onOpenChange(false);
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
         } catch (error: any) {
             console.error("Error updating user:", error);
+            const msg = error.response?.data?.detail || "خطا در ویرایش کاربر";
             form.setError("root", {
-                message: error.response?.data?.detail || "خطا در ویرایش کاربر",
+                message: msg,
             });
+            toast({ title: "خطا در ویرایش کاربر", description: msg, variant: "destructive" });
         } finally {
             setIsLoading(false);
         }
@@ -224,9 +242,6 @@ export function EditUserDialog({
                                                 </div>
                                             ) : profileTypes.length > 0 ? (
                                                 profileTypes.map((pt) => {
-                                                    // Ensure we handle the hardcoded types gracefully if they exist in DB or not
-                                                    // or just render what we get.
-                                                    // Prioritize display_name if available.
                                                     return (
                                                         <SelectItem key={pt.name} value={pt.name}>
                                                             {pt.display_name || pt.name}
@@ -246,6 +261,74 @@ export function EditUserDialog({
                                 </FormItem>
                             )}
                         />
+
+                        <FormField
+                            control={form.control}
+                            name="priority"
+                            render={({ field }: any) => (
+                                <FormItem>
+                                    <FormLabel>اولویت پردازش شبکه (۱ تا ۱۰)</FormLabel>
+                                    <FormControl>
+                                        <Input
+                                            type="number"
+                                            min={1}
+                                            max={10}
+                                            placeholder="5"
+                                            {...field}
+                                            onChange={(e: any) =>
+                                                field.onChange(parseInt(e.target.value) || 5)
+                                            }
+                                        />
+                                    </FormControl>
+                                    <FormDescription>
+                                        اولویت پردازش درخواست‌های این کاربر در صف پردازش شبکه (۱ کمترین، ۱۰ بیشترین - پیش‌فرض: ۵)
+                                    </FormDescription>
+                                    <FormMessage />
+                                </FormItem>
+                            )}
+                        />
+
+                        <div className="grid grid-cols-2 gap-4">
+                            <FormField
+                                control={form.control}
+                                name="rate_limit_per_minute"
+                                render={({ field }) => (
+                                    <FormItem>
+                                        <FormLabel>سقف درخواست در دقیقه</FormLabel>
+                                        <FormControl>
+                                            <Input
+                                                type="number"
+                                                {...field}
+                                                onChange={(e) =>
+                                                    field.onChange(parseInt(e.target.value))
+                                                }
+                                            />
+                                        </FormControl>
+                                        <FormMessage />
+                                    </FormItem>
+                                )}
+                            />
+
+                            <FormField
+                                control={form.control}
+                                name="rate_limit_per_hour"
+                                render={({ field }) => (
+                                    <FormItem>
+                                        <FormLabel>سقف درخواست در ساعت</FormLabel>
+                                        <FormControl>
+                                            <Input
+                                                type="number"
+                                                {...field}
+                                                onChange={(e) =>
+                                                    field.onChange(parseInt(e.target.value))
+                                                }
+                                            />
+                                        </FormControl>
+                                        <FormMessage />
+                                    </FormItem>
+                                )}
+                            />
+                        </div>
 
                         <div className="grid grid-cols-2 gap-4">
                             <FormField

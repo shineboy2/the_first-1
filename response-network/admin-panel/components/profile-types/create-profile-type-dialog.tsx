@@ -30,6 +30,7 @@ import { profileTypeService } from "@/lib/services/admin-api";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Checkbox } from "@/components/ui/checkbox";
 import adminApi, { ExternalAPI } from "@/lib/services/admin-api";
+import { useToast } from "@/hooks/use-toast";
 
 const formSchema = z.object({
     name: z
@@ -60,6 +61,7 @@ export function CreateProfileTypeDialog({
     onOpenChange,
     onSuccess,
 }: CreateProfileTypeDialogProps) {
+    const { toast } = useToast();
     const [error, setError] = useState<string | null>(null);
     const [externalApis, setExternalApis] = useState<ExternalAPI[]>([]);
 
@@ -88,15 +90,16 @@ export function CreateProfileTypeDialog({
             setError(null);
             const payload = { ...data };
             await profileTypeService.createProfileType(payload);
+            toast({ title: "پروفایل با موفقیت ایجاد شد", variant: "success" });
             form.reset();
             onSuccess();
             onOpenChange(false);
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
         } catch (err: any) {
             console.error("Error creating profile type:", err);
-            setError(
-                err.response?.data?.detail || "خطا در ایجاد نوع پروفایل. لطفاً مجدداً تلاش کنید."
-            );
+            const msg = err.response?.data?.detail || "خطا در ایجاد نوع پروفایل. لطفاً مجدداً تلاش کنید.";
+            setError(msg);
+            toast({ title: "خطا در ایجاد پروفایل", description: msg, variant: "destructive" });
         }
     };
 

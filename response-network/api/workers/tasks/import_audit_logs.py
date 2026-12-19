@@ -206,6 +206,7 @@ def import_audit_logs(self):
                         request_data=log_data.get("request_data"),
                         response_status=log_data.get("response_status"),
                         meta=log_data.get("meta"),
+                        network="request",
                         created_at=datetime.fromisoformat(log_data.get("created_at")) if log_data.get("created_at") else datetime.utcnow()
                     )
                     db.add(new_log)

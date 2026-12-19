@@ -32,13 +32,14 @@ import {
     SelectTrigger,
     SelectValue,
 } from "@/components/ui/select";
-import { requestService, externalApiService } from "@/lib/services/admin-api";
-import type { RequestType, ExternalAPI } from "@/lib/services/admin-api";
+import { requestService, externalApiService, fileRequestConfigService } from "@/lib/services/admin-api";
+import type { RequestType, ExternalAPI, FileRequestConfig } from "@/lib/services/admin-api";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Textarea } from "@/components/ui/textarea";
 import {
     FormDescription,
 } from "@/components/ui/form";
+import { useToast } from "@/hooks/use-toast";
 
 const parameterSchema = z.object({
     name: z.string().min(1, "نام الزامی است"),
@@ -64,6 +65,7 @@ const formSchema = z.object({
     max_items_per_request: z.coerce.number().min(1).max(10000),
     execution_method: z.string().default("elasticsearch"),
     external_api_id: z.string().optional().nullable(),
+    file_request_config_id: z.string().optional().nullable(),
     target_index: z.string().min(1, "نام ایندکس الزامی است").default("default"),
     field_mapping_entries: z.array(fieldMappingEntrySchema),
     index_mapping_entries: z.array(indexMappingEntrySchema),
@@ -85,9 +87,12 @@ export function ConfigureParametersDialog({
     onSuccess,
     requestType,
 }: ConfigureParametersDialogProps) {
+    const { toast } = useToast();
     const [error, setError] = useState<string | null>(null);
     const [externalApis, setExternalApis] = useState<ExternalAPI[]>([]);
     const [loadingApis, setLoadingApis] = useState(false);
+    const [fileRequestConfigs, setFileRequestConfigs] = useState<FileRequestConfig[]>([]);
+    const [loadingFileConfigs, setLoadingFileConfigs] = useState(false);
 
     const form = useForm<ConfigureParametersFormData>({
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -101,6 +106,8 @@ export function ConfigureParametersDialog({
             execution_method: requestType?.execution_method || "elasticsearch",
             // @ts-ignore
             external_api_id: requestType?.external_api_id || null,
+            // @ts-ignore
+            file_request_config_id: requestType?.file_request_config_id || null,
             target_index: requestType?.available_indices?.join(", ") || "default",
             object_storage_mapping_str: "{}",
         },
@@ -111,6 +118,7 @@ export function ConfigureParametersDialog({
     useEffect(() => {
         if (open) {
             fetchExternalApis();
+            fetchFileRequestConfigs();
         }
     }, [open]);
 
@@ -123,6 +131,18 @@ export function ConfigureParametersDialog({
             console.error("Error fetching external apis:", err);
         } finally {
             setLoadingApis(false);
+        }
+    };
+
+    const fetchFileRequestConfigs = async () => {
+        try {
+            setLoadingFileConfigs(true);
+            const configs = await fileRequestConfigService.getConfigs();
+            setFileRequestConfigs(configs);
+        } catch (err) {
+            console.error("Error fetching file request configs:", err);
+        } finally {
+            setLoadingFileConfigs(false);
         }
     };
 
@@ -156,6 +176,8 @@ export function ConfigureParametersDialog({
                 execution_method: requestType.execution_method || "elasticsearch",
                 // @ts-ignore
                 external_api_id: requestType.external_api_id || null,
+                // @ts-ignore
+                file_request_config_id: requestType.file_request_config_id || null,
                 target_index: requestType.available_indices?.join(", ") || "default",
                 field_mapping_entries: fieldEntries,
                 index_mapping_entries: indexEntries,
@@ -171,6 +193,7 @@ export function ConfigureParametersDialog({
                 max_items_per_request: 100,
                 execution_method: "elasticsearch",
                 external_api_id: null,
+                file_request_config_id: null,
                 target_index: "default",
                 field_mapping_entries: [],
                 index_mapping_entries: [],
@@ -214,6 +237,8 @@ export function ConfigureParametersDialog({
                 field_mapping: fieldMapping,
                 index_mapping: indexMapping,
                 object_storage_mapping: objectStorageMappingObj,
+                object_storage_config_id: requestType.object_storage_config_id || null,
+                file_request_config_id: data.file_request_config_id || null,
                 // Preserve current is_active and is_public values from the existing requestType
                 // These are managed separately (e.g. activate/deactivate buttons), not in this form
                 is_active: requestType.is_active ?? false,
@@ -221,14 +246,15 @@ export function ConfigureParametersDialog({
             };
 
             await requestService.configureRequestTypeParams(requestType.id, submitData);
+            toast({ title: "تنظیمات با موفقیت ذخیره شد", variant: "success" });
             onSuccess();
             onOpenChange(false);
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
         } catch (err: any) {
             console.error("Error configuring parameters:", err);
-            setError(
-                err.response?.data?.detail || "خطا در تنظیم پارامترها. لطفاً مجدداً تلاش کنید."
-            );
+            const msg = err.response?.data?.detail || "خطا در تنظیم پارامترها. لطفاً مجدداً تلاش کنید.";
+            setError(msg);
+            toast({ title: "خطا در ذخیره تنظیمات", description: msg, variant: "destructive" });
         }
     };
 
@@ -326,7 +352,43 @@ export function ConfigureParametersDialog({
                                 />
                             )}
 
-                            {executionMethod === "elasticsearch" && (
+                            {executionMethod === "file_request" && (
+                                <FormField
+                                    control={form.control}
+                                    name="file_request_config_id"
+                                    render={({ field }) => (
+                                        <FormItem>
+                                            <FormLabel>پیکربندی درخواست فایلی</FormLabel>
+                                            <Select
+                                                onValueChange={field.onChange}
+                                                value={field.value || undefined}
+                                            >
+                                                <FormControl>
+                                                    <SelectTrigger>
+                                                        <SelectValue placeholder={loadingFileConfigs ? "در حال دریافت..." : "انتخاب پیکربندی فایلی"} />
+                                                    </SelectTrigger>
+                                                </FormControl>
+                                                <SelectContent>
+                                                    {fileRequestConfigs && fileRequestConfigs.length > 0 ? (
+                                                        fileRequestConfigs.map(cfg => (
+                                                            <SelectItem key={cfg.id} value={cfg.id}>
+                                                                {cfg.display_name || cfg.name}
+                                                            </SelectItem>
+                                                        ))
+                                                    ) : (
+                                                        <SelectItem value="none" disabled>
+                                                            {loadingFileConfigs ? "در حال دریافت..." : "هیچ پیکربندی فایلی یافت نشد"}
+                                                        </SelectItem>
+                                                    )}
+                                                </SelectContent>
+                                            </Select>
+                                            <FormMessage />
+                                        </FormItem>
+                                    )}
+                                />
+                            )}
+
+                            {(executionMethod === "elasticsearch" || executionMethod === "object_storage") && (
                                 <FormField
                                     control={form.control}
                                     name="target_index"
@@ -503,10 +565,16 @@ export function ConfigureParametersDialog({
                                                         </FormControl>
                                                         <SelectContent>
                                                             <SelectItem value="string">String</SelectItem>
+                                                            <SelectItem value="text">Text (Long)</SelectItem>
                                                             <SelectItem value="number">Number</SelectItem>
                                                             <SelectItem value="boolean">Boolean</SelectItem>
                                                             <SelectItem value="array">Array</SelectItem>
                                                             <SelectItem value="object">Object</SelectItem>
+                                                            <SelectItem value="json">JSON</SelectItem>
+                                                            <SelectItem value="date">Date</SelectItem>
+                                                            <SelectItem value="image">Image (Upload)</SelectItem>
+                                                            <SelectItem value="video">Video (Upload)</SelectItem>
+                                                            <SelectItem value="file">File (Upload)</SelectItem>
                                                         </SelectContent>
                                                     </Select>
                                                     <FormMessage />

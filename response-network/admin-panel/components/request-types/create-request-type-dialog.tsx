@@ -35,6 +35,7 @@ import { Switch } from "@/components/ui/switch";
 import { Loader2 } from "lucide-react";
 import { requestService, externalApiService } from "@/lib/services/admin-api";
 import type { ExternalAPI } from "@/lib/services/admin-api";
+import { useToast } from "@/hooks/use-toast";
 
 const createRequestTypeSchema = z.object({
     name: z.string().min(1, "نام الزامی است"),
@@ -58,6 +59,7 @@ export function CreateRequestTypeDialog({
     onOpenChange,
     onSuccess,
 }: CreateRequestTypeDialogProps) {
+    const { toast } = useToast();
     const [isLoading, setIsLoading] = useState(false);
     const [externalApis, setExternalApis] = useState<ExternalAPI[]>([]);
     const [loadingApis, setLoadingApis] = useState(false);
@@ -118,11 +120,17 @@ export function CreateRequestTypeDialog({
         try {
             setIsLoading(true);
             await requestService.createRequestType(data);
+            toast({ title: "نوع درخواست با موفقیت ایجاد شد", variant: "success" });
             form.reset();
             onSuccess();
             onOpenChange(false);
-        } catch (error) {
+        } catch (error: any) {
             console.error("Error creating request type:", error);
+            toast({ 
+                title: "خطا در ایجاد نوع درخواست", 
+                description: error.response?.data?.detail || "خطا در ایجاد نوع درخواست",
+                variant: "destructive" 
+            });
         } finally {
             setIsLoading(false);
         }

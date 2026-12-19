@@ -1,4 +1,5 @@
-node_modules
+# node_modules عمداً حذف نشده تا بدون اینترنت (تحریم) بیلد ممکن باشد
+# node_modules
 npm-debug.log
 .next
 out
@@ -9,6 +10,9 @@ README.md
 .env.local
 .env.*.local
 *.pem
+*.tar
+*.tar.gz
+*.log
 .idea
 .vscode
 .DS_Store

@@ -166,12 +166,12 @@ def export_users_to_request_network():
                     "force_password_change": getattr(user, "force_password_change", False),
                     "allowed_ips": getattr(user, "allowed_ips", []),
                     **merge_user_permissions(user.id, user.profile_type or "user", profile_configs, user_access_by_user_id, request_types_by_id),
-                    "rate_limit_per_minute": profile_configs.get(user.profile_type).rate_limit_per_minute if user.profile_type in profile_configs else 10,
-                    "rate_limit_per_hour": 100,
-                    "rate_limit_per_day": 500,
-                    "daily_request_limit": profile_configs.get(user.profile_type).daily_request_limit if user.profile_type in profile_configs else 100,
-                    "monthly_request_limit": profile_configs.get(user.profile_type).monthly_request_limit if user.profile_type in profile_configs else 2000,
-                    "priority": 5,
+                    "rate_limit_per_minute": getattr(user, "rate_limit_per_minute", 10),
+                    "rate_limit_per_hour": getattr(user, "rate_limit_per_hour", 100),
+                    "rate_limit_per_day": getattr(user, "daily_request_limit", 100),
+                    "daily_request_limit": getattr(user, "daily_request_limit", 100),
+                    "monthly_request_limit": getattr(user, "monthly_request_limit", 2000),
+                    "priority": getattr(user, "priority", 5) or 5,
                     "created_at": user.created_at.isoformat() if user.created_at else None,
                     "updated_at": user.updated_at.isoformat() if user.updated_at else None
                 }
@@ -189,11 +189,13 @@ def export_users_to_request_network():
                  export_path.mkdir(parents=True, exist_ok=True)
             
             latest_file = export_path / filename
+            tmp_latest_file = export_path / f"{filename}.tmp"
             json_str = json.dumps(export_data, indent=2, ensure_ascii=False)
             encrypted_bytes = encrypt_data(json_str.encode('utf-8'))
             
-            with open(latest_file, 'wb') as f:
+            with open(tmp_latest_file, 'wb') as f:
                 f.write(encrypted_bytes)
+            tmp_latest_file.rename(latest_file)
             
             logger.info(f"Exported users locally to {latest_file}")
             
@@ -256,7 +258,17 @@ def export_users_to_request_network():
                         logger.warning(f"Failed to create directory {remote_path}: {e}")
                         # Fallback to root if fails? No, keep raising or let it fail.
                 
-                ftp.storbinary(f"STOR {filename}", bio)
+                # Upload files (2-stage)
+                tmp_filename = f"{filename}.tmp"
+                ftp.storbinary(f"STOR {tmp_filename}", bio)
+                
+                # Rename to final name
+                try:
+                    ftp.delete(filename)
+                except:
+                    pass
+                ftp.rename(tmp_filename, filename)
+                
                 ftp.quit()
                 
                 logger.info(f"Successfully uploaded {filename} to FTP server at {remote_path}")

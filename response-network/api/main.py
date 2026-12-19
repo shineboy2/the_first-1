@@ -32,6 +32,9 @@ from routers import ftp_profile_router
 from routers import file_request_config_router
 from routers import audit_router
 from routers import object_storage_config_router
+from routers import admin_results_router
+from routers import global_mapping_router
+from routers import direct_request_router
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -136,7 +139,7 @@ app.include_router(admin_celery.router, prefix=settings.API_V1_STR, dependencies
 app.include_router(admin_storage_config.router, prefix=f"{settings.API_V1_STR}/admin/exports", dependencies=[Depends(oauth2_scheme)])
 
 # Admin panel monitoring router
-app.include_router(admin_panel.router, dependencies=[Depends(oauth2_scheme)])
+app.include_router(admin_panel.router, prefix=settings.API_V1_STR, dependencies=[Depends(oauth2_scheme)])
 
 # Profile Type Access router
 app.include_router(profile_type_access.router, prefix=settings.API_V1_STR, dependencies=[Depends(oauth2_scheme)])
@@ -160,6 +163,17 @@ app.include_router(file_request_config_router.router, prefix=settings.API_V1_STR
 
 # Object Storage Configuration router
 app.include_router(object_storage_config_router.router, prefix=settings.API_V1_STR, dependencies=[Depends(oauth2_scheme)])
+
+# Admin Results Re-export router
+app.include_router(admin_results_router.router, prefix=settings.API_V1_STR, dependencies=[Depends(oauth2_scheme)])
+app.include_router(global_mapping_router.router, prefix=settings.API_V1_STR, dependencies=[Depends(oauth2_scheme)])
+
+# Direct Request router — ثبت درخواست مستقیم کاربران تراست
+app.include_router(
+    direct_request_router.router,
+    prefix=settings.API_V1_STR,
+    dependencies=[Depends(oauth2_scheme)]
+)
 
 
 # Auth endpoints are now properly routed through auth_router at /api/v1/auth/

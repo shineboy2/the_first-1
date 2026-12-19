@@ -5,8 +5,9 @@ WORKDIR /app
 # کپی کردن package files
 COPY package*.json ./
 
-# نصب dependencies
-RUN npm install
+# کپی کردن node_modules از هاست (برای build آفلاین بدون نیاز به اینترنت)
+# اگر node_modules وجود نداشت، npm install می‌زند (نیاز به اینترنت)
+COPY node_modules ./node_modules
 
 # کپی کردن کل پروژه
 COPY . .
@@ -29,7 +30,8 @@ RUN npm install -g pm2
 COPY --from=builder /app/.next ./.next
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/public ./public
-COPY --from=builder /app/package.json .
+# کپی package.json مستقیم از source (نه از builder که ممکن است خالی شده باشد)
+COPY package.json .
 
 # حذف هر config.js قدیمی که ممکن است در build time ساخته شده باشد
 RUN rm -f /app/public/config.js

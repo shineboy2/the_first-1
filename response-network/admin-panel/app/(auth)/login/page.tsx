@@ -9,6 +9,7 @@ import type { z } from "zod";
 import api from "../api";
 import { loginFormSchema } from "../types";
 import { useAuthStore } from "@/lib/stores/auth-store";
+import { useToast } from "@/hooks/use-toast";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -31,6 +32,7 @@ type FormSchema = z.infer<typeof loginFormSchema>;
 export default function LoginPage() {
   const router = useRouter();
   const { setUser, setToken } = useAuthStore();
+  const { toast } = useToast();
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [mounted, setMounted] = useState(false);
@@ -128,6 +130,8 @@ export default function LoginPage() {
       // Wait a bit for zustand persist to complete
       await new Promise(resolve => setTimeout(resolve, 100));
 
+      toast({ title: "ورود موفقیت‌آمیز", description: "در حال انتقال به داشبورد...", variant: "success" });
+
       // Redirect to dashboard with hard reload to ensure middleware runs
       window.location.href = "/dashboard";
     } catch (error: unknown) {
@@ -144,17 +148,24 @@ export default function LoginPage() {
           const detail = error.response.data?.detail;
 
           if (status === 401) {
-            setError(detail || "نام کاربری یا رمز عبور اشتباه است");
+            const msg = detail || "نام کاربری یا رمز عبور اشتباه است";
+            setError(msg);
+            toast({ title: "خطا در ورود", description: msg, variant: "destructive" });
           } else {
-            setError(detail || "خطای سرور: لطفا دوباره تلاش کنید");
+            const msg = detail || "خطای سرور: لطفا دوباره تلاش کنید";
+            setError(msg);
+            toast({ title: "خطا در ورود", description: msg, variant: "destructive" });
           }
         } else if (error.request) {
           setError("خطا در ارتباط با سرور");
+          toast({ title: "خطا در ارتباط با سرور", variant: "destructive" });
         } else {
           setError("خطای پیکربندی درخواست");
+          toast({ title: "خطای پیکربندی درخواست", variant: "destructive" });
         }
       } else {
         setError("خطای غیر منتظره");
+        toast({ title: "خطای غیر منتظره", variant: "destructive" });
       }
       // Refresh captcha on error
       fetchCaptcha();
@@ -164,10 +175,7 @@ export default function LoginPage() {
     }
   }
 
-  if (!mounted) {
-    return null;
-  }
-
+  // Removed mounted check to allow SSR
   return (
     <div className="w-full max-w-md relative z-10 p-4">
         {/* Logo/Title */}

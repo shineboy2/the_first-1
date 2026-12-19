@@ -32,6 +32,7 @@ import {
     SelectValue,
 } from "@/components/ui/select";
 import adminApi, { ExternalAPI, ProfileType, User } from "@/lib/services/admin-api";
+import { useToast } from "@/hooks/use-toast";
 
 interface ManageAccessDialogProps {
     open: boolean;
@@ -59,6 +60,7 @@ export function ManageAccessDialog({
     onSuccess,
     externalApi,
 }: ManageAccessDialogProps) {
+    const { toast } = useToast();
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [success, setSuccess] = useState<string | null>(null);
@@ -140,7 +142,9 @@ export function ManageAccessDialog({
                 const updatedApis = [...currentApis, externalApi.name];
                 await adminApi.externalApiService.updateProfileTypeAccess(selectedProfileType, updatedApis);
                 
-                setSuccess("دسترسی با موفقیت اعطا شد");
+                const msg = "دسترسی با موفقیت اعطا شد";
+                setSuccess(msg);
+                toast({ title: "موفق", description: msg, variant: "success" });
                 setTimeout(() => setSuccess(null), 3000);
                 setSelectedProfileType("");
                 await fetchData();
@@ -150,7 +154,9 @@ export function ManageAccessDialog({
             }
         } catch (err: any) {
             console.error("Error granting access:", err);
-            setError(err.response?.data?.detail || "خطا در اعطای دسترسی");
+            const msg = err.response?.data?.detail || "خطا در اعطای دسترسی";
+            setError(msg);
+            toast({ title: "خطا", description: msg, variant: "destructive" });
         }
     };
 
@@ -170,13 +176,17 @@ export function ManageAccessDialog({
             const updatedApis = currentApis.filter(api => api !== externalApi.name);
             await adminApi.externalApiService.updateProfileTypeAccess(profileType, updatedApis);
             
-            setSuccess("دسترسی با موفقیت لغو شد");
+            const msg = "دسترسی با موفقیت لغو شد";
+            setSuccess(msg);
+            toast({ title: "موفق", description: msg, variant: "success" });
             setTimeout(() => setSuccess(null), 3000);
             await fetchData();
             onSuccess();
         } catch (err: any) {
             console.error("Error revoking access:", err);
-            setError(err.response?.data?.detail || "خطا در لغو دسترسی");
+            const msg = err.response?.data?.detail || "خطا در لغو دسترسی";
+            setError(msg);
+            toast({ title: "خطا", description: msg, variant: "destructive" });
         }
     };
 
@@ -189,14 +199,18 @@ export function ManageAccessDialog({
             
             await adminApi.externalApiService.grantUserAccess(externalApi.id, [selectedUser]);
             
-            setSuccess("دسترسی کاربر با موفقیت اعطا شد");
+            const msg = "دسترسی کاربر با موفقیت اعطا شد";
+            setSuccess(msg);
+            toast({ title: "موفق", description: msg, variant: "success" });
             setTimeout(() => setSuccess(null), 3000);
             setSelectedUser("");
             await fetchData();
             onSuccess();
         } catch (err: any) {
             console.error("Error granting user access:", err);
-            setError(err.response?.data?.detail || "خطا در اعطای دسترسی کاربر");
+            const msg = err.response?.data?.detail || "خطا در اعطای دسترسی کاربر";
+            setError(msg);
+            toast({ title: "خطا", description: msg, variant: "destructive" });
         }
     };
 
@@ -214,13 +228,17 @@ export function ManageAccessDialog({
             
             await adminApi.externalApiService.revokeUserAccess(externalApi.id, userId);
             
-            setSuccess("دسترسی کاربر با موفقیت لغو شد");
+            const msg = "دسترسی کاربر با موفقیت لغو شد";
+            setSuccess(msg);
+            toast({ title: "موفق", description: msg, variant: "success" });
             setTimeout(() => setSuccess(null), 3000);
             await fetchData();
             onSuccess();
         } catch (err: any) {
             console.error("Error revoking user access:", err);
-            setError(err.response?.data?.detail || "خطا در لغو دسترسی کاربر");
+            const msg = err.response?.data?.detail || "خطا در لغو دسترسی کاربر";
+            setError(msg);
+            toast({ title: "خطا", description: msg, variant: "destructive" });
         }
     };
 

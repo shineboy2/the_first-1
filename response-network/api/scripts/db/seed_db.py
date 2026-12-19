@@ -17,7 +17,7 @@ from models.settings import Settings, UserSettings
 from models.request_type import RequestType
 from models.request_type_parameter import RequestTypeParameter
 from models.request_access import UserRequestAccess
-from models.profile_type import ProfileType
+from models.profile_type_config import ProfileTypeConfig
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
@@ -27,9 +27,9 @@ async def create_profile_types(db: AsyncSession):
         {"name": "user", "description": "Standard User", "is_active": True}
     ]
     for p in profiles:
-        result = await db.execute(select(ProfileType).where(ProfileType.name == p["name"]))
+        result = await db.execute(select(ProfileTypeConfig).where(ProfileTypeConfig.name == p["name"]))
         if not result.scalar_one_or_none():
-            db.add(ProfileType(**p))
+            db.add(ProfileTypeConfig(**p))
     await db.commit()
     print("👥 Profile types created")
 

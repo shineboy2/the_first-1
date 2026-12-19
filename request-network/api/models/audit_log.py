@@ -4,9 +4,9 @@ from sqlalchemy import String, Integer, Column, ForeignKey, Text, BigInteger
 from sqlalchemy.dialects.postgresql import UUID, JSONB, INET
 from sqlalchemy.orm import Mapped, mapped_column
 
-from shared.database.base import BaseModel
+from shared.database.base import BaseModel, TimestampMixin
 
-class AuditLog(BaseModel):
+class AuditLog(BaseModel, TimestampMixin):
     __tablename__ = "audit_logs"
 
     # Override id to be BigInteger

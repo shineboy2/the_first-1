@@ -49,6 +49,11 @@ class RateLimitConfig:
             "hour": 10000,
             "day": 100000,
         },
+        "admin": {
+            "minute": 100,
+            "hour": 1000,
+            "day": 10000,
+        },
     }
 
     # Grace Period Thresholds

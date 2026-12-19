@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect } from "react";
-import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
@@ -15,34 +15,57 @@ import {
   FileText,
   Database,
 } from "lucide-react";
-import { useState } from "react";
 import { useTheme } from "next-themes";
 
-const navigation = [
+interface NavItem {
+  name: string;
+  href: string;
+  icon: any;
+  adminOnly?: boolean;
+}
+
+const navigation: NavItem[] = [
   {
     name: "داشبورد",
     href: "/dashboard",
     icon: LayoutDashboard,
+    adminOnly: false,
   },
   {
     name: "کاربران",
     href: "/dashboard/users",
     icon: Users,
+    adminOnly: true,
   },
   {
     name: "درخواست‌ها",
     href: "/dashboard/requests",
     icon: FileText,
+    adminOnly: false,
   },
   {
     name: "تنظیمات همگام‌سازی",
     href: "/dashboard/settings",
     icon: FileText,
+    adminOnly: true,
+  },
+  {
+    name: "انواع درخواست (همگام‌شده)",
+    href: "/dashboard/request-types",
+    icon: Database,
+    adminOnly: true,
   },
   {
     name: "توکن‌های دسترسی",
     href: "/dashboard/api-keys",
     icon: FileText,
+    adminOnly: false,
+  },
+  {
+    name: "مدیریت تسک‌ها",
+    href: "/dashboard/workers",
+    icon: Database,
+    adminOnly: true,
   },
 ];
 
@@ -52,24 +75,42 @@ export default function DashboardLayout({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const router = useRouter();
   const { user, logout, isLoading } = useAuthStore();
   const { theme, setTheme } = useTheme();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
-  const [isHydrated, setIsHydrated] = useState(false);
 
   useEffect(() => {
     setMounted(true);
-    setIsHydrated(useAuthStore.persist.hasHydrated());
-    const unsub = useAuthStore.persist.onFinishHydration(() => setIsHydrated(true));
-    return () => unsub();
   }, []);
 
   useEffect(() => {
-    if (isHydrated && !isLoading && !user) {
+    if (mounted && !isLoading && !user) {
       logout();
     }
-  }, [user, isLoading, logout, isHydrated]);
+  }, [user, isLoading, logout, mounted]);
+
+  const isAdmin = user?.profile_type === 'admin' || user?.role === 'admin';
+
+  // Allowed paths for non-admin users
+  const isAllowedForNonAdmin = (path: string) => {
+    return (
+      path === "/dashboard" ||
+      path === "/dashboard/requests" ||
+      path.startsWith("/dashboard/requests/") ||
+      path === "/dashboard/api-keys" ||
+      path.startsWith("/dashboard/api-keys/")
+    );
+  };
+
+  const isAccessingAdminRoute = mounted && user && !isAdmin && !isAllowedForNonAdmin(pathname);
+
+  useEffect(() => {
+    if (isAccessingAdminRoute) {
+      router.replace("/dashboard");
+    }
+  }, [isAccessingAdminRoute, router]);
 
   const handleLogout = () => {
     logout();
@@ -102,12 +143,12 @@ export default function DashboardLayout({
           <nav className="space-y-1 px-2 py-4">
             {navigation
               .filter(item => {
-                if (item.name === "کاربران" && user?.profile_type !== 'admin') return false;
+                if (item.adminOnly && !isAdmin) return false;
                 return true;
               })
               .map((item) => {
                 const Icon = item.icon;
-                const isActive = pathname === item.href;
+                const isActive = pathname === item.href || (item.href !== "/dashboard" && pathname.startsWith(item.href));
                 return (
                   <Link key={item.href} href={item.href}>
                     <Button
@@ -163,7 +204,20 @@ export default function DashboardLayout({
 
         {/* Main Content */}
         <main className="flex-1 overflow-y-auto pt-14 lg:pt-0">
-          {children}
+          {isAccessingAdminRoute ? (
+            <div className="flex h-full items-center justify-center p-8">
+              <div className="text-center space-y-2">
+                <p className="text-lg font-medium text-gray-900 dark:text-gray-100">
+                  دسترسی غیرمجاز
+                </p>
+                <p className="text-sm text-gray-500 dark:text-gray-400">
+                  شما به این صفحه دسترسی ندارید. در حال انتقال به داشبورد...
+                </p>
+              </div>
+            </div>
+          ) : (
+            children
+          )}
         </main>
       </div>
 

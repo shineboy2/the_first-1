@@ -36,8 +36,7 @@ class RequestTypeBase(BaseModel):
     max_items_per_request: int = Field(100, ge=1, le=1000)
     available_indices: List[str] = Field(default=["default"])
     elasticsearch_query_template: Dict = Field(default_factory=dict, description="Elasticsearch query template with placeholders")
-    field_mapping: Optional[Dict] = Field(default_factory=dict, description="Rename ES fields in output, e.g. {'name': 'نام'}")
-    index_mapping: Optional[Dict] = Field(default_factory=dict, description="Alias real index names, e.g. {'hotels_idx': 'هتل‌ها'}")
+    use_global_mapping: bool = Field(default=True, description="Use global mapping dictionary for indices and fields")
     execution_method: str = Field(default="elasticsearch")
     external_api_id: Optional[UUID] = None
     file_request_config_id: Optional[UUID] = None
@@ -62,8 +61,7 @@ class RequestTypeConfigureParams(BaseModel):
     is_public: bool = False
     max_items_per_request: int = Field(100, ge=1, le=1000)
     available_indices: List[str] = Field(default=["default"])
-    field_mapping: Optional[Dict] = Field(default_factory=dict, description="Rename ES fields in output")
-    index_mapping: Optional[Dict] = Field(default_factory=dict, description="Alias real index names")
+    use_global_mapping: Optional[bool] = None
     parameters: List[RequestTypeParameterCreate]
     execution_method: Optional[str] = None
     external_api_id: Optional[UUID] = None
@@ -95,8 +93,7 @@ class RequestTypeUpdate(BaseModel):
     is_active: Optional[bool] = None
     version: Optional[str] = None
     max_items_per_request: Optional[int] = None
-    field_mapping: Optional[Dict] = None
-    index_mapping: Optional[Dict] = None
+    use_global_mapping: Optional[bool] = None
     execution_method: Optional[str] = None
     external_api_id: Optional[UUID] = None
     file_request_config_id: Optional[UUID] = None

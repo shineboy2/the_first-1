@@ -68,7 +68,8 @@ export default function DashboardPage() {
     };
 
     if (user) {
-      if (user.role !== 'admin') {
+      const isAdmin = user.role === 'admin' || user.profile_type === 'admin';
+      if (!isAdmin) {
         setLoading(false);
         return;
       }
@@ -79,7 +80,8 @@ export default function DashboardPage() {
   if (authLoading || (!user && loading)) return null;
 
   // Render minimal dashboard for non-admins
-  if (user && user.role !== 'admin') {
+  const isAdmin = user && (user.role === 'admin' || user.profile_type === 'admin');
+  if (user && !isAdmin) {
     return (
       <div className="p-8 space-y-6 max-w-4xl mx-auto mt-12">
         <div className="text-center space-y-4">
